@@ -35,6 +35,9 @@ export const createHud = assets => {
   const ring = mk(strokes([...arc(.34, .35, 1.22), ...arc(.34, 1.92, 2.79), ...arc(.34, 3.5, 4.36), ...arc(.34, 5.06, 5.93), [0, .2, 0, .34], [0, -.2, 0, -.34], [.2, 0, .34, 0], [-.2, 0, -.34, 0]], .022), CY, .95)
   const dot = mk(new THREE.CircleGeometry(.026, 12), WHT, 1), hitx = mk(strokes([[.1, .1, .21, .21], [-.1, .1, -.21, .21], [.1, -.1, .21, -.21], [-.1, -.1, -.21, -.21]], .035), '#ffffff', 1)
   reticle.add(ring, dot, hitx); group.add(reticle)
+  // 🧭 Hit markers: a thick wedge on the side the shot came from. Blue when the shield took it, red when the hull did
+  const wedge = (() => { const g = strokes([...arc(1.6, -.4, .4, 12), ...arc(1.77, -.24, .24, 8)], .12), tip = [1.88, .2, 0, 1.88, -.2, 0, 2.16, 0, 0]; return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...g.attributes.position.array, ...tip], 3)) })()
+  const wounds = Array.from({ length: 5 }, () => { const m = mk(wedge, RED, 0); m.material.blending = THREE.NormalBlending; m.position.z = -D; m.visible = false; group.add(m); return { m, t: 0, dir: V(), big: 1 } })
   // 🔲 Target markers
   const corner = (s, k) => [[s, s, s - k, s], [s, s, s, s - k]].flatMap(([a, b, c, d]) => [[a, b, c, d], [-a, b, -c, d], [a, -b, c, -d], [-a, -b, -c, -d]])
   const geos = { box: strokes(corner(1, .45), .07), goal: strokes([[0, 1.25, 1.25, 0], [1.25, 0, 0, -1.25], [0, -1.25, -1.25, 0], [-1.25, 0, 0, 1.25]], .1), lock: strokes([...arc(1.35, 0, 6.283, 36), ...corner(1, .45)], .08), arrow: strokes([[-.5, -.35, .35, 0], [-.5, .35, .35, 0]], .14), lead: strokes([...arc(1, 0, 6.283, 18), [-.25, 0, .25, 0], [0, -.25, 0, .25]], .18) }
@@ -55,7 +58,7 @@ export const createHud = assets => {
   const rest = Object.fromEntries(Object.entries(sticks).map(([k, o]) => [k, o.quaternion.clone()]))
   const lamp = new THREE.PointLight('#8fdcff', .5, 2.4, 1.6); lamp.position.set(0, -.05, -.45); cockpit.add(lamp); cockpit.position.y = -.1
 
-  const state = { t: 0, turn: 0, hit: 0, kill: 0, aspect: 1 }
+  const state = { gs: 100, gh: 100, t: 0, turn: 0, hit: 0, kill: 0, aspect: 1 }
 
   // 🧾 Head-up text: compass, throttle arc, target panel, objective
   const drawMain = s => {
@@ -63,10 +66,14 @@ export const createHud = assets => {
     const cx = w / 2, hd = ((s.heading % 360) + 360) % 360
     for (let a = Math.ceil((hd - 32) / 5) * 5; a <= hd + 32; a += 5) { const x = cx + (a - hd) * 7, big = a % 15 === 0; line(g, [[x, 34], [x, big ? 50 : 42]], DIM, 2); if (big) text(g, { 0: 'N', 90: 'E', 180: 'S', 270: 'W', 360: 'N' }[(a + 360) % 360] ?? String((a + 360) % 360).padStart(3, '0'), x, 20, 17, DIM, 'center') }
     line(g, [[cx - 7, 60], [cx, 52], [cx + 7, 60]], CY, 3)
-    // speed arc, left; energy arc, right
-    const side = (sx, v, color, label, val) => { g.lineWidth = 9; const a0 = sx < 0 ? Math.PI * .78 : Math.PI * .22, a1 = sx < 0 ? Math.PI * 1.22 : -Math.PI * .22; g.strokeStyle = 'rgba(127,233,255,.16)'; g.beginPath(); g.arc(cx, 380, 262, a0, a1, sx > 0); g.stroke(); g.strokeStyle = color; g.beginPath(); g.arc(cx, 380, 262, a0, a0 + (a1 - a0) * clamp(v), sx > 0); g.stroke(); text(g, val, cx + sx * 292, 372, 30, WHT, sx < 0 ? 'right' : 'left'); text(g, label, cx + sx * 292, 400, 15, DIM, sx < 0 ? 'right' : 'left') }
-    side(-1, s.speed / 330, s.boosting ? AMB : CY, s.boosting ? 'BOOST' : 'SPEED', String(Math.round(s.speed * 3.6 * 2.4)))
-    side(1, s.vit.energy / 100, s.vit.energy < 25 ? RED : CY, 'ENERGY', String(Math.round(s.vit.energy)))
+    // ❤️ Life on the left of the sight, flying on the right. The pale part of a bar is what the last hits took
+    const gauge = (sx, r, lw, v, color, ghost = 0) => { const a0 = sx < 0 ? Math.PI * .76 : Math.PI * .24, a1 = sx < 0 ? Math.PI * 1.24 : -Math.PI * .24, to = k => a0 + (a1 - a0) * clamp(k), draw = (k, c) => { if (k <= 0) return; g.strokeStyle = c; g.beginPath(); g.arc(cx, 380, r, a0, to(k), sx > 0); g.stroke() }; g.lineWidth = lw; draw(1, 'rgba(4,14,22,.55)'); draw(1, 'rgba(127,233,255,.16)'); if (ghost > v) draw(ghost, '#fff1e6'); draw(v, color) }
+    const { shield, hull } = s.vit, beat = Math.sin(state.t * 9) > -.2, hue = hull < 30 ? RED : hull < 60 ? AMB : '#8dffae'
+    gauge(-1, 266, 13, shield / 100, CY, state.gs / 100); gauge(-1, 246, 17, hull / 100, hull < 30 && !beat ? '#8a1e12' : hue, state.gh / 100)
+    const stat = (sx, y, label, val, c, px = 36) => { const al = sx < 0 ? 'right' : 'left'; text(g, label, cx + sx * 292, y - 27, 16, 'rgba(234,252,255,.8)', al, 700); text(g, val, cx + sx * 292, y, px, c, al, 700) }
+    stat(-1, 346, 'SHIELD', shield > 0 ? String(Math.ceil(shield)) : 'DOWN', shield > 0 ? CY : beat ? RED : '#8a1e12'); stat(-1, 428, 'HULL', String(Math.ceil(hull)), hull < 30 && !beat ? '#c23a28' : hue, 44)
+    gauge(1, 266, 9, s.vit.energy / 100, s.vit.energy < 25 ? RED : CY); gauge(1, 250, 6, s.speed / 330, s.boosting ? AMB : 'rgba(234,252,255,.75)')
+    stat(1, 346, s.boosting ? 'BOOST' : 'SPEED', String(Math.round(s.speed * 3.6 * 2.4)), WHT, 28); stat(1, 418, 'ENERGY', String(Math.round(s.vit.energy)), s.vit.energy < 25 ? RED : CY, 28)
     // objective
     if (!s.coach?.card) { text(g, s.objective, 40, 96, 25, WHT, 'left', 700); if (s.progress) text(g, s.progress, 40, 126, 20, AMB) }
     if (s.tip && !s.coach?.card) { g.font = font(18, 500); wrap(g, s.tip, 290).forEach((l, i) => text(g, l, 40, (s.stageBar != null ? 172 : 154) + i * 23, 18, 'rgba(234,252,255,.85)', 'left', 500)) }
@@ -74,8 +81,8 @@ export const createHud = assets => {
     text(g, 'T-' + clockText(s.clock), w - 40, 96, 22, s.timer != null && s.timer < 12 ? RED : WHT, 'right', 700)
     text(g, s.score.points.toLocaleString('en-US'), w - 40, 126, 20, CY, 'right'); if (s.score.combo > 1) text(g, `x${s.score.combo}`, w - 40, 154, 22, AMB, 'right', 700)
     if (s.timer != null) text(g, s.timer.toFixed(1), cx, 92, 34, s.timer < 8 ? RED : AMB, 'center', 700)
-    // vitals under the reticle
-    if (s.chase) { [['SHIELD', s.vit.shield, CY], ['HULL', s.vit.hull, s.vit.hull < 35 ? RED : '#9dffb8']].forEach(([n, v, c], i) => { const y = 618 + i * 46; text(g, n, 40, y, 16, DIM); text(g, String(Math.ceil(v)), 250, y, 20, WHT, 'right'); bar(g, 40, y + 14, 210, 9, v / 100, c) }); text(g, `MISSILES ${s.vit.missiles}   EMP ${s.vit.emp}`, w - 40, 664, 19, AMB, 'right') }
+    // ammo, which the cockpit screens show in first person
+    if (s.chase) { text(g, `MISSILES ${s.vit.missiles}   EMP ${s.vit.emp}`, w - 40, 664, 19, AMB, 'right') }
     if (s.target) { const x = w - 40, y = s.chase ? 560 : 400; text(g, s.target.name.toUpperCase(), x, y, 18, s.target.boss ? RED : WHT, 'right', 700); bar(g, x - 190, y + 15, 190, 7, s.target.hp, s.target.shielded ? '#8a7bff' : RED); text(g, `${Math.round(s.target.dist)} m${s.target.shielded ? '  SHIELDED' : ''}`, x, y + 38, 16, DIM, 'right') }
     if (s.warning && Math.floor(state.t * 3.2) % 2 === 0) { g.shadowColor = 'rgba(255,70,40,.8)'; text(g, s.warning, cx, s.chase ? 560 : 500, 26, RED, 'center', 700) }
     if (s.pop) { const k = Math.min(1, s.pop.t * 3), up = (1 - Math.min(1, (1.5 - s.pop.t) * 6)) * 14; g.globalAlpha = k; text(g, s.pop.pts, cx, 452 + up, 34, AMB, 'center', 700); text(g, s.pop.text, cx, 482 + up, 20, WHT, 'center', 600); g.globalAlpha = 1 }
@@ -99,8 +106,10 @@ export const createHud = assets => {
     const hue = s.vit.hull < 35 ? RED : s.vit.hull < 70 ? AMB : CY; g.strokeStyle = hue; g.lineWidth = 2.5; g.fillStyle = 'rgba(95,227,255,.08)'; g.beginPath()
     const P = [[0, -112], [14, -70], [20, -28], [52, 10], [132, 52], [134, 68], [58, 58], [44, 92], [22, 84], [0, 92]]; P.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](cx + x, cy + y)); [...P].reverse().forEach(([x, y]) => g.lineTo(cx - x, cy + y)); g.closePath(); g.fill(); g.stroke()
     ;[28, 48].forEach(x => [1, -1].forEach(k => { g.fillStyle = s.boosting ? AMB : CY; g.fillRect(cx + k * x - 6, cy + 94, 12, 8 + s.speed / 330 * 40) }))
+    // burns, where they really are on the ship
+    s.spots.forEach(({ x, z, k }) => { const px = cx + x * 14, py = cy + 6 + z * 15, r = 16 + k * 34, a = g.createRadialGradient(px, py, 0, px, py, r); a.addColorStop(0, `rgba(255,70,40,${.5 + k * .5})`); a.addColorStop(1, 'rgba(255,70,40,0)'); g.fillStyle = a; g.fillRect(px - r, py - r, r * 2, r * 2) })
     g.strokeStyle = CY; g.lineWidth = 5; g.globalAlpha = .25 + .75 * s.vit.shield / 100; for (let i = 0; i < 12; i++) if (i < Math.ceil(s.vit.shield / 100 * 12)) { const a = -Math.PI / 2 + i / 12 * 6.283; g.beginPath(); g.arc(cx, cy, 148, a + .05, a + .47); g.stroke() } g.globalAlpha = 1
-    text(g, s.lock >= 1 ? 'MISSILE LOCK' : s.lock > 0 ? 'LOCKING' : 'SYSTEMS READY', cx, h - 24, 20, s.lock > 0 ? RED : DIM, 'center', 700); S.t.needsUpdate = true
+    text(g, s.vit.hull < 30 ? 'HULL CRITICAL' : s.lock >= 1 ? 'MISSILE LOCK' : s.lock > 0 ? 'LOCKING' : 'SYSTEMS READY', cx, h - 24, 20, s.lock > 0 || s.vit.hull < 30 ? RED : DIM, 'center', 700); S.t.needsUpdate = true
   }
   // 🔫 Right screen
   const drawArms = s => {
@@ -111,8 +120,10 @@ export const createHud = assets => {
     text(g, 'SCORE', 350, 226, 18, DIM); text(g, s.score.points.toLocaleString('en-US'), 350, 256, 28, WHT, 'left', 700); text(g, `KILLS ${s.score.kills}`, 350, 292, 20, CY); text(g, `COMBO x${s.score.combo}`, 44, 292, 20, AMB); S.t.needsUpdate = true
   }
 
+  // 📺 Screens tear when the ship is hit, and keep tearing when it is failing
+  const tear = ({ g, w, h, t }, k) => { for (let i = 0; i < k * 9; i++) { const y = Math.random() * h, n = 4 + Math.random() * 26, d = (Math.random() - .5) * 70 * k; g.drawImage(g.canvas, 0, y, w, n, d, y, w, n); g.fillStyle = `rgba(160,235,255,${Math.random() * .25 * k})`; g.fillRect(0, y, w, n * .3) } t.needsUpdate = true }
   const E = new THREE.Euler(), Q = new THREE.Quaternion()
-  const P = V()
+  const P = V(), P2 = V(), pickScreen = () => scr['LCR'[Math.floor(Math.random() * 3)]]
   // 🔁 mark list: {dir: rig-local direction, size, kind, color, arrow}
   const placeMarks = (list, eye) => {
     let n = 0
@@ -120,17 +131,20 @@ export const createHud = assets => {
     for (const k of list) {
       const z = -k.dir.z, rx = k.dir.x / Math.max(.001, z), ry = k.dir.y / Math.max(.001, z), off = z <= 0 || Math.abs(rx) > state.limX || ry > .62 || ry < -.5
       if (!off) put(geos[k.kind], eye.x + rx * D, eye.y + ry * D, clamp(k.size * D, .17, k.kind === 'goal' ? 1.1 : 2.2), k.color)
-      else if (k.arrow) { const a = Math.atan2(k.dir.y, k.dir.x); put(geos.arrow, Math.cos(a) * 3.1, Math.sin(a) * 2.3, .55, k.color, a) }
+      else if (k.arrow) { const a = Math.atan2(k.dir.y, k.dir.x); put(geos.arrow, Math.cos(a) * 4.5 * state.k, Math.sin(a) * 2.6 * state.k, .55, k.color, a) }
     }
     for (; n < marks.length; n++) marks[n].visible = false
   }
   const update = (dt, s, input, { eye = P, every = 1 / 24, aspect = 1.78, xr = false }) => {
     state.t += dt; state.acc = (state.acc ?? 0) + dt; state.limX = xr ? .68 : Math.min(.95, .68 * aspect)
-    const k = Math.min(1, aspect / 1.62); plane.scale.setScalar(k); plane.position.y = .55 * k
+    const k = state.k = Math.min(1, aspect / 1.62); plane.scale.setScalar(k); plane.position.y = .55 * k
     placeMarks(s.marks, eye)
     state.hit = Math.max(0, state.hit - dt * 6); state.kill = Math.max(0, state.kill - dt * 3)
+    state.gs = s.vit.shield > state.gs ? s.vit.shield : Math.max(s.vit.shield, state.gs - dt * 38); state.gh = s.vit.hull > state.gh ? s.vit.hull : Math.max(s.vit.hull, state.gh - dt * 22)
+    wounds.forEach(o => { o.t = Math.max(0, o.t - dt); o.m.visible = o.t > 0; if (!o.m.visible) return; P2.copy(o.dir).applyQuaternion(s.inv); o.m.rotation.z = Math.atan2(P2.y, P2.x); o.m.position.set(eye.x, eye.y, -D); o.m.scale.setScalar(o.big * (1 + Math.max(0, o.t - 1.2) * .5)); o.m.material.opacity = Math.min(1, o.t * 1.6) })
+    const ill = s.vit.hull < 30 ? .5 + .5 * Math.sin(state.t * 5) : 0; lamp.color.set(s.hurtT > .1 && !s.hurtHull ? '#5fd0ff' : s.hurtT > .1 || ill ? '#ff4a2a' : '#8fdcff'); lamp.intensity = .5 + s.hurtT * 2.4 + ill * 1.3
     hitx.visible = state.hit > 0 || state.kill > 0; hitx.material.color.set(state.kill > 0 ? RED : WHT); hitx.scale.setScalar(1 + state.kill * .9); ring.material.color.set(s.lock >= 1 ? RED : s.onTarget ? AMB : CY); ring.rotation.z = s.lock > 0 && s.lock < 1 ? state.t * 4 : 0
-    if (state.acc > every) { state.acc = 0; const i = state.turn++ % 4; i % 2 === 0 ? drawMain(s) : cockpit.visible && [drawRadar, drawShip, drawRadar, drawArms][(state.turn >> 1) % 4](s) }
+    if (state.acc > every) { state.acc = 0; const i = state.turn++ % 4; i % 2 === 0 ? drawMain(s) : cockpit.visible && [drawRadar, drawShip, drawRadar, drawArms][(state.turn >> 1) % 4](s); const k = Math.max(s.hurtT, s.vit.hull < 30 && Math.random() < .3 ? .4 : 0); if (k > .08 && cockpit.visible) tear(pickScreen(), k) }
     if (sticks.R) { const f = Math.exp(-dt * 12); state.p = (state.p ?? 0) * f + input.pitch * (1 - f); state.y = (state.y ?? 0) * f + input.yaw * (1 - f); state.r = (state.r ?? 0) * f + input.roll * (1 - f); state.th = (state.th ?? 0) * f + (input.boost ? 1 : input.throttle * .6) * (1 - f)
       sticks.R.quaternion.copy(rest.R).premultiply(Q.setFromEuler(E.set(state.p * .26, 0, state.y * .26))); sticks.L.quaternion.copy(rest.L).premultiply(Q.setFromEuler(E.set(-state.th * .28, 0, state.r * .24))) }
   }
@@ -138,5 +152,5 @@ export const createHud = assets => {
     commMesh.visible = !!line && !!xr; if (!commMesh.visible) return
     const { g, w, h } = comm; g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(2,10,16,.72)'; g.fillRect(0, 0, w, h); g.fillStyle = line.color; g.fillRect(0, 0, 6, h); text(g, line.who, 30, 34, 26, line.color, 'left', 700); g.font = font(31, 500); wrap(g, line.text, w - 60).forEach((l, i) => text(g, l, 30, 82 + i * 38, 31, WHT, 'left', 500)); comm.t.needsUpdate = true
   }
-  return Object.freeze({ group, cockpit, update, comms, hit: () => { state.hit = 1 }, killed: () => { state.kill = 1 }, show: v => { group.visible = v } })
+  return Object.freeze({ group, cockpit, update, comms, hit: () => { state.hit = 1 }, hurt: (dir, hull, dmg) => { const o = wounds.find(w => w.t > 0 && w.dir.dot(dir) > .9) ?? wounds.reduce((a, b) => (b.t < a.t ? b : a)); o.dir.copy(dir); o.t = 1.5; o.big = .92 + Math.min(.22, dmg / 90); o.m.material.color.set(hull ? '#ff3b22' : '#58ccff') }, killed: () => { state.kill = 1 }, show: v => { group.visible = v } })
 }

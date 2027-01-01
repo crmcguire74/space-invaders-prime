@@ -114,6 +114,8 @@ const AI = {
 export const updateFoe = (G, f, dt) => {
   // 💨 A ship tearing past the cockpit
   if (f.enter > 0) { f.enter = Math.max(0, f.enter - dt); const k = f.obj.scale.x; f.obj.scale.z = k * (1 + (f.enter * 6) ** 2 * 1.6) } // stretched by the jump, snapping into shape
+  // 🌫 Wounded ships trail smoke, then fire, so you can see who is nearly done
+  if (f.v && !f.def.boss && f.def.speed && f.hp < f.max * .6 && Math.random() < dt * 26) { const q = f.p.clone().add(onSphere(f.r * .3)), bad = f.hp < f.max * .35; G.fx.spawn(KIND.smoke, q, { vel: f.v.clone().multiplyScalar(.25), size: f.r * .55, grow: 2.6, life: .9, color: '#2a2624', alpha: .5 }); if (bad) G.fx.spawn(KIND.fire, q, { vel: f.v.clone().multiplyScalar(.5), size: f.r * .6, grow: 1.7, life: .4, color: '#ff7a2a', power: 1.6 }) }
   f.pass = (f.pass ?? 0) - dt; if (f.pass < 0 && SMALL.has(f.kind)) { const d = f.p.distanceTo(G.ship.p); if (d < 85 && V().subVectors(f.v, G.ship.v).length() > 130) { f.pass = 3; G.audio.at('flyby', f.p, 1, f.kind === 'marauder' ? .8 : 1.05) } }
   if (f.stun > 0) { f.stun -= dt; f.p.addScaledVector(f.v, dt * .25); if (Math.random() < .2) G.fx.sparks(f.p, 2, '#9ad4ff', 30) } else AI[f.ai ?? f.def.ai](G, f, dt)
   const lit = f.flash > 0; f.flash -= dt; if (lit !== f.lit) { f.lit = lit; f.hull.forEach(([o, m]) => { if (m === G.assets.materials.hull) o.material = lit ? G.assets.materials.hit : m }) }

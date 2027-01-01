@@ -65,6 +65,8 @@ The simulation and particle pools change objects in place, because copying thous
 
 ## 🎙 Changing a line
 
+Damage shows in `src/engine/damage.js` (shield ripple, burns, smoke, cockpit sparks) and in the life bars of `src/ui/hud.js`. `node tools/playtest/hits.mjs <folder>` takes fixed hits and saves pictures of each state.
+
 Sound effects work the same way: put a take in `assets/source/sfx` and run `node tools/audio/sounds.mjs`. Volumes and distances live in the `MIX` table in `src/engine/audio.js`. A missing effect falls back to a synthesized one.
 
 Dialogue lives in `src/data/tiers.js`, `training.js` and `barks.js`. A line without a recording still shows as a subtitle. To add a recording, put the new take in `assets/source/voices`, list it in `tools/audio/voices.mjs`, and run `node tools/audio/voices.mjs` (needs ffmpeg).

@@ -119,7 +119,8 @@ const step = (dt, frame) => {
   if (run) game.update(dt, mode === 'play' ? inp : IDLE)
   audio.tickMusic(); orbit(clock.t); xr.point(menu, !!session && !!menu.model)
   if (run && game.G.world) { const eye = session ? stage.camera.position : V(); hud.update(dt, game.snapshot(eye), inp, { eye, aspect: session ? 1.78 : stage.camera.aspect, xr: !!session, every: session ? 1 / 16 : 1 / 30 }); if (mode === 'play' && !session) coach(game.coach()) }
-  $('#hurt').style.opacity = session ? 0 : game.G.hurtT * .8
+  // 🩸 Blue edges for a shield hit, red for a hull hit, and a slow red pulse while the hull is critical
+  const low = game.G.active && game.G.vit.hull < 30 ? .3 + .2 * Math.sin(performance.now() / 260) : 0; $('#hurt').classList.toggle('shield', !game.G.hurtHull && game.G.hurtT > low); $('#hurt').style.opacity = session ? 0 : Math.max(low, Math.min(1, game.G.hurtT * 1.3))
   stage.renderer.info.reset(); stage.render(); perf.calls = stage.renderer.info.render.calls; perf.tris = stage.renderer.info.render.triangles
 }
 let calm = 0 // seconds since the last resolution change

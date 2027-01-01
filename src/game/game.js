@@ -7,6 +7,7 @@ import * as R from '../core/rules.js'
 import { V, FWD, damp, rand, pick, onSphere, lookQuat, forward } from '../core/math.js'
 import { KIND } from '../engine/fx.js'
 import { createDust, createGlass } from '../engine/space.js'
+import { createDamage } from '../engine/damage.js'
 import { createFoe, updateFoe, center } from './foes.js'
 import { WORLDS, EXTRA_MODELS, TUNNEL } from './worlds.js'
 import { STAGES } from './missions.js'
@@ -15,6 +16,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   const { scene, camera } = stage, rig = new THREE.Group(); scene.add(rig); rig.add(hud.cockpit)
   const body = assets.make('peregrine'); rig.add(body); const wash = new THREE.PointLight('#ffb070', 0, 60, 1.5); wash.position.set(0, 0, -8); rig.add(wash)
   const dust = createDust(scene, assets), glass = createGlass(); hud.cockpit.add(glass.mesh)
+  const damage = createDamage({ body, rig, cockpit: hud.cockpit, fx, lite: assets.lite })
   const cast = o => o.traverse(m => { if (m.isMesh && m.material.isMeshStandardMaterial) { m.castShadow = true; m.receiveShadow = true } }); cast(body); cast(hud.cockpit)
   const G = {
     assets, fx, audio, hud, rig, body, world: null, foes: [], bolts: [], missiles: [], drops: [], time: 0, diff: DIFFICULTY.pilot, vit: R.newVitals(), score: R.newScore(), tier: 0, stageIdx: 0, mission: null, clock: 0, active: false, target: null, lock: 0, view: 'cockpit', beats: PRIME_BEATS, comfort: true, did: { missile: 0, emp: 0, view: 0 }, objective: '', tip: '',
@@ -84,7 +86,11 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   G.after = after
   G.hurtPlayer = (dmg, from, { pierce = false } = {}) => {
     if (!G.active || G.god || G.safe || (S.grace > 0 && !pierce)) return; if (!pierce) S.grace = dmg > 12 ? .55 : .05
-    const had = G.vit.shield > 0; G.vit = R.hurt(G.vit, dmg * G.diff.hurt * RAMP[G.tier]); G.hurtT = Math.min(1, dmg / 22); G.shake(Math.min(1, dmg / 24)); audio.play(had ? 'shield' : 'hurt'); if (dmg > 12) audio.play('hurt'); on.buzz(Math.min(1, dmg / 20), 120)
+    const was = G.vit, had = was.shield > 0; G.vit = R.hurt(G.vit, dmg * G.diff.hurt * RAMP[G.tier]); G.hurtT = Math.min(1, dmg / 22); G.shake(Math.min(1, dmg / 24)); const lost = { shield: was.shield - G.vit.shield, hull: was.hull - G.vit.hull }; G.hurtHull = lost.hull > 0; audio.play(had ? 'shield' : 'hurt'); if (G.hurtHull) audio.play('hurt')
+    // 🧭 Say where it came from, and whether the shield or the hull paid for it
+    const side = from ? V().subVectors(from, S.p).applyQuaternion(S.q.clone().invert()).normalize() : null; damage.hit(side, lost); if (from) hud.hurt(V().subVectors(from, S.p).normalize(), lost.hull > 0, dmg)
+    if (had && G.vit.shield <= 0) { G.downT = 2.6; damage.burst(); G.shake(.8); audio.play('boom', .5, 1.5); audio.play('shield', 1, .5) }
+    on.buzz(Math.min(1, dmg / 20), 120)
     if (from) { const d = V().subVectors(from, S.p).normalize(); fx.spawn(KIND.glow, S.p.clone().addScaledVector(d, 9), { size: 9, life: .16, color: had ? '#6fd0ff' : '#ff7a3a', power: 1.4, alpha: .7 }) }
     if (G.vit.hull < 45) audio.play('groan')
     if (G.vit.hull < 30 && R.alive(G.vit)) G.bark('hull', { every: 40 })
@@ -189,14 +195,14 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     const f = forward(S.q), a = Math.atan2(f.x, -f.z), ca = Math.cos(a), sa = Math.sin(a)
     const flat = p => { const x = p.x - S.p.x, z = p.z - S.p.z; return { x: x * ca + z * sa, z: -x * sa + z * ca, y: p.y - S.p.y } }
     const hullLow = G.vit.hull < 30, inbound = G.missiles.some(k => k.foe && k.p.distanceTo(S.p) < 700)
-    return { pop: G.pop, xr: !!G.xr, chase: hud.group.parent !== rig, vit: G.vit, score: G.score, speed: S.speed, boosting: S.boosting, heading: a * 180 / Math.PI, objective: G.objective ?? '', tip: G.tip, coach: coach(), progress: m?.progress ?? '', stageBar: m?.bar ?? null, stageBarColor: m?.barColor, timer: m?.timer ?? null, clock: G.clock, target, lock: G.lock, onTarget: G.onTarget, jam: !!TIERS[G.tier].jam, marks, warning: G.warn || (inbound ? 'MISSILE INBOUND' : hullLow ? 'HULL CRITICAL' : ''), banner: G.ban, bannerT: G.banT, blips: [...near.map(({ f, c }) => ({ ...flat(c), c: isGoal.has(f) ? '#ffd24a' : '#ff6a4a', big: f.def.big })), ...goals.filter(g => !g.f).map(g => ({ ...flat(g.p), c: '#ffd24a', big: true }))] }
+    return { hurtT: G.hurtT, hurtHull: G.hurtHull, spots: damage.spots(), inv, pop: G.pop, xr: !!G.xr, chase: hud.group.parent !== rig, vit: G.vit, score: G.score, speed: S.speed, boosting: S.boosting, heading: a * 180 / Math.PI, objective: G.objective ?? '', tip: G.tip, coach: coach(), progress: m?.progress ?? '', stageBar: m?.bar ?? null, stageBarColor: m?.barColor, timer: m?.timer ?? null, clock: G.clock, target, lock: G.lock, onTarget: G.onTarget, jam: !!TIERS[G.tier].jam, marks, warning: G.warn || (inbound ? 'MISSILE INBOUND' : hullLow ? 'HULL CRITICAL' : G.downT > 0 ? 'SHIELDS DOWN' : ''), banner: G.ban, bannerT: G.banT, blips: [...near.map(({ f, c }) => ({ ...flat(c), c: isGoal.has(f) ? '#ffd24a' : '#ff6a4a', big: f.def.big })), ...goals.filter(g => !g.f).map(g => ({ ...flat(g.p), c: '#ffd24a', big: true }))] }
   }
 
   // ⏱ One simulation step
   const update = (real, inp) => {
     // ⏸ A blink of slow motion on a kill, so it lands
     const dt = G.hold > 0 ? real * .22 : real; G.hold = Math.max(0, (G.hold ?? 0) - real); if (G.pop) { G.pop.t -= real; if (G.pop.t <= 0) G.pop = null }
-    G.time += dt; G.dry = (G.dry ?? 0) + dt; G.banT -= dt; G.card = Math.max(0, (G.card ?? 0) - dt); G.arriving = Math.max(0, (G.arriving ?? 0) - dt); G.hurtT = Math.max(0, G.hurtT - dt * 2.2); tickTalk(dt); G.device = inp.device
+    G.time += dt; G.dry = (G.dry ?? 0) + dt; G.banT -= dt; G.card = Math.max(0, (G.card ?? 0) - dt); G.arriving = Math.max(0, (G.arriving ?? 0) - dt); G.hurtT = Math.max(0, G.hurtT - dt * 2.2); G.downT = Math.max(0, (G.downT ?? 0) - dt); tickTalk(dt); G.device = inp.device
     for (let i = timers.length - 1; i >= 0; i--) { timers[i].t -= dt; if (timers[i].t <= 0) { const [x] = timers.splice(i, 1); G.world && x.fn() } }
     if (G.active) {
       G.clock = Math.max(0, G.clock - dt); fly(dt, inp); aimTarget(dt, inp); inp.fire ? fire(dt) : (S.gun -= dt, aimDir(S.p)); inp.missile && launch(); inp.emp && pulse(); if (inp.view) { G.view = G.view === 'chase' ? 'cockpit' : 'chase'; G.did = { ...G.did, view: G.did.view + 1 }; on.view?.(G.view) }
@@ -206,7 +212,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     if (!G.world) return
     for (const f of [...G.foes]) if (!f.dead) updateFoe(G, f, dt); G.foes = G.foes.filter(f => !f.dead); moveShots(dt); G.world.update(dt, S.p); G.active && G.world.war?.(dt, G); G.score = R.scoreTick(G.score, dt)
     const heat = R.clamp(.32 + fightHeat() + (G.mission?.boss ? .45 : 0) + (S.boosting ? .15 : 0)); audio.state.intensity = damp(audio.state.intensity, G.active ? heat : .12, .8, dt); if (G.vit.hull < 30 && G.active) audio.play('alarm')
-    if (body.visible) { const bq = S.q.clone().multiply(body.quaternion), back = V(0, 0, 1).applyQuaternion(bq); [-2.5, 2.5].forEach(x => { const p = V(x, 1, 5.3).applyQuaternion(bq).add(S.p), c = S.boosting ? '#ff9a4a' : '#4fb4ff'; fx.flame(p, back, 4.5 + S.speed * .035 + (S.boosting ? 11 : 0) + Math.sin(G.time * 47 + x) * .4, S.boosting ? 3.3 : 2.5, c, 1.5); fx.glow(p, 2.5, c, .8); if (S.boosting) fx.glow(p, 7, c, .35) }) } wash.intensity = body.visible ? 30 : 0; dust.update(S.p, S.v); stage.shade(body.visible ? 15 : 3.4); glass.update(stage.sunSky(), R.clamp((48 - G.vit.hull) / 40), G.hurtT); fx.setSun(stage.sunDir() ?? V(0, 1, 0), stage.sun.color, camera.matrixWorldInverse)
+    if (body.visible) { const bq = S.q.clone().multiply(body.quaternion), back = V(0, 0, 1).applyQuaternion(bq); [-2.5, 2.5].forEach(x => { const p = V(x, 1, 5.3).applyQuaternion(bq).add(S.p), c = S.boosting ? '#ff9a4a' : '#4fb4ff', sick = damage.engine(x); if (sick > .5 && Math.sin(G.time * 31 + x) + Math.sin(G.time * 19) > 1.5 - sick) return; fx.flame(p, back, 4.5 + S.speed * .035 + (S.boosting ? 11 : 0) + Math.sin(G.time * 47 + x) * .4, S.boosting ? 3.3 : 2.5, c, 1.5); fx.glow(p, 2.5, c, .8); if (S.boosting) fx.glow(p, 7, c, .35) }) } wash.intensity = body.visible ? 30 : 0; dust.update(S.p, S.v); stage.shade(body.visible ? 15 : 3.4); damage.update(dt, G.vit.hull, S.v); glass.update(stage.sunSky(), R.clamp((70 - G.vit.hull) / 55), G.hurtT, G.hurtHull); fx.setSun(stage.sunDir() ?? V(0, 1, 0), stage.sun.color, camera.matrixWorldInverse)
     camera.getWorldPosition(W); audio.listen(W, forward(S.q), V(0, 1, 0).applyQuaternion(S.q)); fx.drawBolts(G.bolts); fx.update(dt); frameCamera(dt); G.rush = damp(G.rush ?? 0, S.boosting ? 1 : 0, 5, dt); stage.update(S.p, dt, { rush: Math.min(1.3, G.rush + G.cam.shake * .35) })
   }
   const fightHeat = () => Math.min(.6, G.foes.filter(f => !f.def.big && f.kind !== 'mine').length * .09)

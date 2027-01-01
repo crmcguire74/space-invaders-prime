@@ -35,5 +35,5 @@ export const createGlass = () => {
     fragmentShader: `uniform sampler2D wear,crack;uniform vec3 sun,tint,flash;uniform float hurt;varying vec2 u;varying vec3 d;void main(){float s=max(0.,dot(normalize(d),sun)),w=texture2D(wear,u*vec2(2.,1.)).r,k=texture2D(crack,u).r*hurt;
 float a=w*(pow(s,14.)*.55+pow(s,3.)*.07+.012)+k*(.16+pow(s,6.)*.9);gl_FragColor=vec4(tint*a+pow(s,5.)*tint*.014+flash*(w*.5+.03),1.);}` }))
   m.renderOrder = 40; m.frustumCulled = false
-  return { mesh: m, update: (sun, hurt, hit = 0) => { u.flash.value.setRGB(hit * .5, hit * .16, hit * .05); if (sun) u.sun.value.copy(sun); u.hurt.value = hurt }, tint: c => u.tint.value.set(c) }
+  return { mesh: m, update: (sun, hurt, hit = 0, hull = true) => { hull ? u.flash.value.setRGB(hit * .7, hit * .15, hit * .04) : u.flash.value.setRGB(hit * .08, hit * .35, hit * .6); if (sun) u.sun.value.copy(sun); u.hurt.value = hurt }, tint: c => u.tint.value.set(c) }
 }
