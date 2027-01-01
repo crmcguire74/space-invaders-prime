@@ -1,0 +1,167 @@
+// 🌌 Level geometry for each tier. Every builder returns {root, update, collide, ray, bounds, ...}
+import * as THREE from 'three'
+import { V, rand, seeded, fbm, noise, smooth, lookQuat, onSphere, pick } from '../core/math.js'
+import { KIND } from '../engine/fx.js'
+
+const mat4 = (p, q, s) => new THREE.Matrix4().compose(p, q, typeof s === 'number' ? V(s, s, s) : s)
+const place = (assets, name, p, { s = 1, rot = [0, 0, 0] } = {}) => { const o = assets.make(name); o.position.copy(p); o.rotation.set(...rot); o.scale.setScalar(s); return o }
+const spin = r => new THREE.Quaternion(r() - .5, r() - .5, r() - .5, r() - .5).normalize()
+
+// 🪨 Asteroid and debris fields share five plus four instanced models
+export const scatter = (assets, names, list) => {
+  const g = new THREE.Group(), tint = new THREE.Color()
+  names.forEach((n, k) => { const mine = list.filter((_, i) => i % names.length === k); mine.length && g.add(assets.instanced(n, mine.map(a => mat4(a.p, a.q, a.s)), i => tint.setScalar(.75 + (i * 37 % 50) / 100))) })
+  return g
+}
+const ROCKS = [1, 2, 3, 4, 5].map(i => 'asteroid_' + i), JUNK = ['debris_plate', 'debris_girder', 'debris_engine', 'debris_cabin']
+const field = (r, n, pos, size, keep = () => true) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const p = pos(r), s = size(r); if (keep(p, s * 10)) out.push({ p, q: spin(r), s, r: s * 9.2 }) } return out }
+
+// 🧱 Exact collision against big models. One short ray per frame is cheap
+const solidRay = meshes => {
+  const rc = new THREE.Raycaster()
+  return (o, d, len) => { rc.set(o, d); rc.far = len; const h = rc.intersectObjects(meshes, true)[0]; return h ? { dist: h.distance, n: h.face.normal.clone().transformDirection(h.object.matrixWorld), p: h.point } : null }
+}
+const DIRS = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0)]
+const base = (root, { rocks = [], solids = [], bounds = { c: V(), r: 3000 }, update = () => {}, extra = () => null }) => {
+  root.updateMatrixWorld(true)
+  const near = [], cast = solidRay(solids); let t = 9, k = 0
+  const refresh = (p, dt) => { t += dt; if (t > .25) { t = 0; near.length = 0; for (const a of rocks) if (a.p.distanceToSquared(p) < (900 + a.r) ** 2) near.push(a) } }
+  // 💢 Player contact: returns {n, depth}
+  const collide = (p, vel, dt, r = 5) => {
+    const e = extra(p, r); if (e) return e
+    for (const a of near) { const d = p.distanceTo(a.p), m = a.r * .9 + r; if (d < m) return { n: p.clone().sub(a.p).normalize(), depth: m - d } }
+    if (solids.length) {
+      const sp = vel.length(), h = sp > 1 && cast(p, vel.clone().normalize(), sp * dt + r + 3); if (h) return { n: h.n.dot(vel) > 0 ? h.n.negate() : h.n, depth: Math.max(.5, r + 3 - h.dist) }
+      const d = DIRS[k++ % 4], s = cast(p, d, r + 1); if (s) return { n: d.clone().negate(), depth: r + 1 - s.dist }
+    }
+    return null
+  }
+  // 🔫 How far a bolt can travel before it meets scenery
+  const ray = (o, d, len) => {
+    let best = len
+    for (const a of near) { const oc = a.p.clone().sub(o), b = oc.dot(d); if (b < 0 || b > best + a.r) continue; const q = oc.lengthSq() - b * b; if (q < a.r * a.r) best = Math.min(best, Math.max(0, b - Math.sqrt(a.r * a.r - q))) }
+    if (solids.length) { const h = cast(o, d, best); if (h) best = h.dist }
+    return best
+  }
+  return { root, rocks, near, bounds, collide, ray, cast, update: (dt, p) => { refresh(p, dt); update(dt, p) } }
+}
+
+// 🎆 Tier 1: Ringhold Station above Haven
+const station = ({ assets, fx }) => {
+  const r = seeded(11), root = new THREE.Group(), st = place(assets, 'station', V(0, -30, -620), { s: 1.5 }); root.add(st)
+  const junk = field(r, 60, q => V((q() - .5) * 2600, (q() - .5) * 1100, 200 - q() * 2400), q => 1 + q() * 2.2, p => p.distanceTo(st.position) > 380)
+  root.add(scatter(assets, JUNK, junk)); let t = 0
+  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [st], bounds: { c: V(0, 0, -600), r: 2300 }, update: dt => {
+    st.rotation.y += dt * .01; t -= dt
+    if (t < 0) { t = rand(.7, 2); const p = V(rand(-900, 900), rand(-700, -320), rand(-1500, -500)), c = pick(['#ffd27a', '#7fe9ff', '#ff8ac0', '#a6ff9a']); fx.spawn(KIND.glow, p, { size: 130, life: .5, color: c, power: 1.4 }); for (let i = 0; i < 16; i++) fx.spawn(KIND.spark, p, { vel: onSphere(rand(45, 75)), size: 7, life: rand(.8, 1.5), color: c, power: 2, drag: .9 }) }
+  } }), station: st }
+}
+
+// 🌑 Tier 2: a gate race through the broken moon, then an open killing ground
+const belt = ({ assets }) => {
+  const r = seeded(23), root = new THREE.Group()
+  const curve = new THREE.CatmullRomCurve3([[0, 0, 300], [0, 0, -150], [150, 60, -620], [-140, -70, -1120], [-330, 90, -1600], [60, 210, -2080], [380, 40, -2520], [240, -170, -3020], [-160, -60, -3500], [-120, 110, -3980], [140, 40, -4420]].map(p => V(...p)))
+  const pts = curve.getSpacedPoints(160), end = V(140, 40, -5300)
+  const clear = (p, rad) => pts.every(q => q.distanceTo(p) > rad + 46) && p.distanceTo(end) > 260
+  const tube = field(r, assets.lite ? 260 : 430, q => { const c = pts[Math.floor(q() * 160)], a = q() * 6.283, d = 60 + q() ** 1.5 * 520; return V(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * .75, c.z + (q() - .5) * 90) }, q => .7 + q() ** 3 * 7, clear)
+  const arena = field(r, 90, q => end.clone().add(V(q() - .5, (q() - .5) * .6, q() - .5).normalize().multiplyScalar(330 + q() * 1100)), q => 1.2 + q() ** 2 * 8, clear)
+  const rocks = [...tube, ...arena]; root.add(scatter(assets, ROCKS, rocks))
+  const gates = Array.from({ length: 13 }, (_, i) => { const u = (i + 1.4) / 14.4, p = curve.getPointAt(u), d = curve.getTangentAt(u), o = place(assets, 'navgate', p, { s: 1.5 }); o.quaternion.copy(lookQuat(d)); root.add(o); return { p, d, o, state: 'wait' } })
+  return { ...base(root, { rocks, bounds: { c: V(0, 0, -2600), r: 3900 } }), gates, arena: end }
+}
+
+// 🏜 Tier 3: a canyon carved by noise around a winding path
+export const pathX = z => 190 * Math.sin(z / 560) + 85 * Math.sin(z / 247 + 1)
+const PYLONS = [-1700, -3500, -5300]
+const basin = z => Math.max(...PYLONS.map(p => 1 - smooth(120, 420, Math.abs(z - p))))
+export const ground = (x, z) => {
+  const d = Math.abs(x - pathX(z)), w = 92 + 46 * noise(z / 210, 3) + basin(z) * 130, n = fbm(x / 130, z / 130, 4)
+  const wall = smooth(w * .78, w + 105, d), terrace = Math.floor(wall * 4 + n * .8) / 4
+  return n * 20 - 8 + (wall * .72 + terrace * .28) * (225 + 120 * noise(x / 300 + 9, z / 300)) + smooth(300, 1400, d) * 190 * n
+}
+const canyon = ({ assets, fx }) => {
+  const root = new THREE.Group(), us = [-3200, -2100, -1400, -950, -680, -500, -400]; for (let u = -330; u <= 330; u += assets.lite ? 15 : 9.5) us.push(u); us.push(400, 500, 680, 950, 1400, 2100, 3200)
+  const mat = assets.materials.rock.clone(); mat.vertexColors = true; mat.envMapIntensity = .45; mat.normalScale.set(1.5, 1.5)
+  const lo = new THREE.Color('#7a3016'), hi = new THREE.Color('#e39a63'), dk = new THREE.Color('#4a1a10'), c = new THREE.Color(), L = 400, step = assets.lite ? 20 : 12.5, nz = L / step
+  for (let k = 0; k < 20; k++) {
+    const z0 = 1000 - k * L, pos = [], uv = [], col = [], idx = []
+    for (let j = 0; j <= nz; j++) { const z = z0 - j * step; let arc = 0, px = null, py = 0
+      us.forEach(u => { const x = pathX(z) + u, y = ground(x, z); if (px != null) arc += Math.hypot(x - px, y - py); px = x; py = y; pos.push(x, y, z); uv.push(arc / 30, z / 30)
+        const band = .5 + .5 * Math.sin(y * .11 + fbm(x / 90, z / 90, 2) * 5); c.copy(lo).lerp(hi, band * .55 + y / 800).lerp(dk, y < 14 ? .35 : 0); col.push(c.r, c.g, c.b) }) }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1) }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); root.add(new THREE.Mesh(g, mat))
+  }
+  const r = seeded(31), rocks = field(r, 110, q => { const z = 300 - q() * 6600, x = pathX(z) + (q() - .5) * 260; return V(x, ground(x, z) + 2, z) }, q => .4 + q() ** 2 * 1.5); root.add(scatter(assets, ROCKS, rocks))
+  const normal = p => V(ground(p.x - 3, p.z) - ground(p.x + 3, p.z), 6, ground(p.x, p.z - 3) - ground(p.x, p.z + 3)).normalize(); let t = 0
+  const extra = (p, rad) => { const h = ground(p.x, p.z) + rad; return p.y < h ? { n: normal(p), depth: (h - p.y) * .8, soft: true } : null }
+  const w = base(root, { rocks, extra, bounds: { c: V(0, 100, -2600), r: 3600 }, update: (dt, p) => { t += dt; if (t > .07) { t = 0; fx.spawn(KIND.smoke, V(p.x + rand(-160, 160), p.y + rand(-50, 60), p.z - rand(120, 420)), { size: rand(14, 40), life: 2.4, color: '#7a3c20', alpha: .16, vel: V(rand(12, 30), 2, 0) }) } } })
+  const ray = (o, d, len) => { let b = w.ray(o, d, len); const p = V(); for (let s = 20; s < b; s += 24) { p.copy(o).addScaledVector(d, s); if (p.y < ground(p.x, p.z)) return s - 12 } return b }
+  return { ...w, ray, pylons: PYLONS, ceiling: 300, dispose: () => root.children.forEach(m => m.geometry?.attributes.uv && m.material === mat && m.geometry.dispose()) }
+}
+
+// 💜 Tier 4: ship graveyard in the nebula
+const wrecks = ({ assets, fx }) => {
+  const r = seeded(47), root = new THREE.Group()
+  const hulks = [[-340, -90, -420, 1.5], [420, 130, -900, 1.9], [-180, 190, -1500, 1.7], [260, -210, -60, 1.2]].map(([x, y, z, s], i) => place(assets, 'wreck', V(x, y, z), { s, rot: [r() * .6, i * 1.3, r() * .8 - .4] })); root.add(...hulks)
+  const ok = p => hulks.every(h => h.position.distanceTo(p) > 190) && p.distanceTo(V(0, 0, 700)) > 120
+  const junk = field(r, 150, q => V((q() - .5) * 2400, (q() - .5) * 900, 700 - q() * 2700), q => .8 + q() * 2.4, ok); root.add(scatter(assets, JUNK, junk)); let t = 0, z = 3
+  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: hulks, bounds: { c: V(0, 0, -500), r: 2000 }, update: (dt, p) => {
+    t += dt; z -= dt; if (t > .1) { t = 0; fx.spawn(KIND.smoke, p.clone().add(onSphere(rand(120, 460))), { size: rand(90, 230), life: 3.4, color: pick(['#5b2f8f', '#2c3f86', '#7a3a80']), alpha: .13 }) }
+    if (z < 0) { z = rand(2, 6); const q = p.clone().add(onSphere(rand(900, 1700))); fx.spawn(KIND.glow, q, { size: 1500, life: .35, color: '#b28cff', power: .5 }) }
+  } }), mineSpots: field(r, 26, q => V((q() - .5) * 1300, (q() - .5) * 420, 380 - q() * 1900), () => .5, ok).map(m => m.p) }
+}
+
+// 🛡 Tier 5: the dreadnought Sovereign, broadside on
+const dreadnought = ({ assets, fx }) => {
+  const r = seeded(59), root = new THREE.Group(), sov = place(assets, 'sovereign', V(0, -75, -380), { s: 1.35, rot: [0, -1.25, 0] }); root.add(sov)
+  const junk = field(r, 90, q => V((q() - .5) * 3400, (q() - .5) * 1300, 1200 - q() * 3600), q => 1 + q() * 3, p => p.distanceTo(sov.position) > 620); root.add(scatter(assets, JUNK, junk)); let t = 0
+  const w = base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [sov], bounds: { c: sov.position.clone(), r: 2700 }, update: (dt, p) => { t -= dt; if (t < 0) { t = rand(.25, .9); const a = p.clone().add(V(rand(-2200, 2200), rand(-500, 900), rand(-3000, -1600))); fx.spawn(KIND.glow, a, { size: rand(90, 260), life: .3, color: '#ff8a50', power: 1.6 }) } } })
+  // 📍 Drop a point on the ship's top deck. x and z are in the model's own metres
+  const deck = (x, z) => { const o = sov.localToWorld(V(x, 400, z)), h = w.cast(o, V(0, -1, 0), 1200); return h?.p ?? o.setY(sov.position.y) }
+  return { ...w, sov, deck }
+}
+
+// 👑 Tier 6: the Crown Gate with a live portal
+const PORTAL = `uniform float t,o;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 p=u*2.-1.;float r=length(p);if(r>1.)discard;float a=atan(p.y,p.x);float s=n(vec2(a*2.5+r*7.-t*.7,r*5.-t*1.3))*.6+n(vec2(a*6.-r*9.+t,r*12.-t*2.))*.4;a=s;
+vec3 c=mix(vec3(.5,.05,.02),vec3(1.5,.62,.2),smoothstep(.35,.8,s));c=mix(c,vec3(1.9,1.5,1.05),smoothstep(.45,0.,r)*.75+smoothstep(.72,.95,s)*.5);gl_FragColor=vec4(c*o*(1.-smoothstep(.93,1.,r)),(.55+s*.4)*o);
+#include <colorspace_fragment>
+}`
+const gate = ({ assets }) => {
+  const r = seeded(67), root = new THREE.Group(), c = V(0, 0, -900), ring = place(assets, 'crowngate', c, { s: 1.15 }); root.add(ring)
+  const portal = new THREE.Mesh(new THREE.CircleGeometry(300, 64), new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, o: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: PORTAL, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); portal.position.copy(c); portal.renderOrder = 5; root.add(portal)
+  const junk = field(r, 80, q => V((q() - .5) * 2800, (q() - .5) * 1300, 1100 - q() * 3200), q => 1 + q() * 3, p => Math.abs(p.z - c.z) > 190 || Math.hypot(p.x, p.y) > 620); root.add(scatter(assets, JUNK, junk))
+  const spots = [45, 135, 225, 315].map(a => { const k = a * Math.PI / 180; return V(Math.cos(k) * 322, Math.sin(k) * 322, c.z + 86) }), forts = [0, 120, 240].map(a => { const k = (a + 90) * Math.PI / 180; return V(Math.cos(k) * 560, Math.sin(k) * 380, c.z + 240) })
+  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [ring], bounds: { c, r: 2600 }, update: dt => { portal.material.uniforms.t.value += dt; ring.rotation.z += dt * .0 } }), gateAt: c, gateR: 285, spots, forts, portal }
+}
+
+// 🕳 Tier 7: reactor tunnel into the Prime's chamber
+export const TUNNEL = 4200
+const bend = z => V(Math.sin(z / 480) * 70 * smooth(-60, -500, z), Math.sin(z / 390 + 1) * 46 * smooth(-60, -500, z), z)
+const core = ({ assets, fx }) => {
+  const root = new THREE.Group(), segs = [], n = TUNNEL / 60
+  for (let i = -6; i < n; i++) { const a = bend(-i * 60 + 30), b = bend(-i * 60 - 30), p = bend(-i * 60), d = b.clone().sub(a).normalize(); segs.push(mat4(p, lookQuat(d), V(1, 1, 1.03))) }
+  root.add(assets.instanced('tunnel', segs, i => new THREE.Color().setScalar(.8 + (i % 3) * .1)))
+  const lamps = Array.from({ length: 2 }, () => { const l = new THREE.PointLight('#ff6a3a', 900, 150, 1.7); root.add(l); return l })
+  const blades = [700, 1250, 1750, 2200, 2650, 3050, 3450, 3800].map((z, i) => { const o = place(assets, 'barrier', bend(-z)); o.quaternion.copy(lookQuat(bend(-z - 5).sub(bend(-z + 5)))); root.add(o); return { o, z: -z, w: (i % 2 ? -1 : 1) * (.45 + i * .05), a: i } })
+  const at = V(0, 0, -TUNNEL - 950), W = V()
+  const axis = p => bend(Math.min(300, p.z))
+  const extra = (p, r) => {
+    if (p.z < -TUNNEL + 20 || p.z > 330) return null
+    const c = axis(p); W.set(p.x - c.x, p.y - c.y, 0); const d = W.length(); if (d + r > 41) return { n: W.clone().normalize().negate(), depth: d + r - 41, soft: true }
+    for (const b of blades) { if (!b.o.visible || Math.abs(p.z - b.z) > 5) continue; if (d < 7 + r * .5) return { n: V(0, 0, 1), depth: 2, blade: b }; const a = Math.atan2(W.y, W.x) - b.a; for (const k of [0, 2.0944, 4.1888]) { const x = Math.atan2(Math.sin(a - k), Math.cos(a - k)); if (Math.abs(Math.sin(x)) * d < 4 && Math.cos(x) > 0) return { n: V(0, 0, 1), depth: 2, blade: b } } }
+    return null
+  }
+  let t = 0
+  const w = base(root, { extra, bounds: { c: at, r: TUNNEL + 1900 }, update: (dt, p) => {
+    blades.forEach(b => { b.a += b.w * dt; b.o.rotateZ(b.w * dt) }); const k = Math.round(-p.z / 120)
+    lamps.forEach((l, i) => { const z = -(k + i) * 120; l.intensity = z > -TUNNEL ? 900 : 0; // switching lights off entirely would recompile every shader
+      l.position.copy(bend(Math.min(z, 200))); l.position.y += 28 })
+    t += dt; if (t > .1 && p.z < -TUNNEL) { t = 0; fx.spawn(KIND.spark, p.clone().add(onSphere(rand(60, 400))), { vel: V(rand(-8, 8), rand(10, 30), 0), size: rand(1, 3), life: 2.5, color: '#ff8a4a', power: 2 }) }
+  } })
+  const ray = (o, d, len) => { const p = V(); for (let s = 0; s < len; s += 30) { p.copy(o).addScaledVector(d, s); if (p.z < -TUNNEL || p.z > 300) continue; const c = axis(p); if (Math.hypot(p.x - c.x, p.y - c.y) > 45) return s } return len }
+  return { ...w, ray, blades, axis, primeAt: at }
+}
+const sky = () => base(new THREE.Group(), {})
+export const WORLDS = Object.freeze({ sky, station, belt, canyon, wrecks, dreadnought, gate, core })
+export const EXTRA_MODELS = Object.freeze({ sky: [], station: JUNK, belt: ROCKS, canyon: ROCKS, wrecks: JUNK, dreadnought: JUNK, gate: JUNK, core: [] })

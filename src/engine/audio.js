@@ -1,0 +1,100 @@
+// 🔊 Every sound is synthesised in the browser: effects, engine, adaptive music and optional radio voices
+import { rand, pick } from '../core/math.js'
+
+export const createAudio = () => {
+  const s = { ctx: null, on: true, music: .55, sfx: .8, voice: true, intensity: 0, song: null, step: 0, next: 0, last: {} }
+  const init = () => {
+    if (s.ctx) { s.ctx.state === 'suspended' && s.ctx.resume(); return }
+    const c = s.ctx = new (window.AudioContext || window.webkitAudioContext)()
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(c.destination)
+    s.master = gainNode(1, comp); s.fx = gainNode(s.sfx, s.master); s.mus = gainNode(s.music, s.master)
+    const len = c.sampleRate * 2, b = s.noise = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+    // 🏛 Small generated reverb for the music
+    const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 2.6 }
+    s.rev = c.createConvolver(); s.rev.buffer = ir; s.rev.connect(gainNode(.35, s.mus))
+    startEngine()
+  }
+  const gainNode = (v, to) => { const g = s.ctx.createGain(); g.gain.value = v; g.connect(to); return g }
+  const env = (peak, a, d, t, to) => { const g = s.ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); g.connect(to); return g }
+  const tone = (type, f0, f1, dur, vol, { t = s.ctx.currentTime, a = .003, to = s.fx, det = 0 } = {}) => { const o = s.ctx.createOscillator(); o.type = type; o.detune.value = det; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); o.connect(env(vol, a, dur, t, to)); o.start(t); o.stop(t + dur + a + .05) }
+  const hiss = (type, f0, f1, q, dur, vol, { t = s.ctx.currentTime, a = .003, to = s.fx } = {}) => {
+    const n = s.ctx.createBufferSource(); n.buffer = s.noise; const f = s.ctx.createBiquadFilter(); f.type = type; f.Q.value = q
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); n.connect(f); f.connect(env(vol, a, dur, t, to)); n.start(t, rand(1)); n.stop(t + dur + a + .05)
+  }
+  // 🎚 Sound table. v is loudness from distance, 0..1
+  const SFX = {
+    laser: v => { const d = rand(.94, 1.06); tone('sawtooth', 1500 * d, 190, .13, .1 * v); tone('square', 760 * d, 95, .1, .06 * v); hiss('highpass', 5200, 1800, .7, .05, .07 * v) },
+    enemy: v => { tone('sawtooth', 620 * rand(.9, 1.1), 110, .2, .09 * v); tone('sine', 300, 70, .18, .12 * v) },
+    hit: v => { hiss('bandpass', 2600, 700, 1.2, .07, .22 * v); tone('triangle', 520, 130, .07, .12 * v) },
+    hurt: v => { hiss('lowpass', 1600, 90, .8, .4, .7 * v); tone('sine', 130, 32, .42, .6 * v); tone('sawtooth', 220, 60, .16, .12 * v) },
+    shield: v => { tone('sine', 900, 340, .28, .18 * v); hiss('bandpass', 3400, 900, 3, .22, .14 * v) },
+    boom: v => { hiss('lowpass', 1900, 60, .6, .95, .8 * v); tone('sine', 125, 26, .75, .75 * v); hiss('bandpass', 700, 180, .8, .35, .3 * v) },
+    big: v => { hiss('lowpass', 1100, 32, .5, 2.9, 1 * v); tone('sine', 84, 20, 2.3, 1 * v); hiss('lowpass', 2600, 110, .5, .7, .5 * v, { t: s.ctx.currentTime + .28 }); tone('triangle', 52, 24, 2.6, .4 * v) },
+    missile: v => { hiss('bandpass', 420, 2600, .8, .85, .42 * v, { a: .05 }); tone('sawtooth', 110, 320, .5, .12 * v) },
+    lock: () => { tone('square', 1320, 1320, .05, .07); tone('square', 1760, 1760, .07, .07, { t: s.ctx.currentTime + .07 }) },
+    pickup: () => [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .18, .16, { t: s.ctx.currentTime + i * .055 })),
+    gate: () => [440, 660, 990].forEach((f, i) => tone('sine', f, f * 1.01, .32, .2, { t: s.ctx.currentTime + i * .05 })),
+    emp: () => { tone('sine', 58, 980, .5, .4); hiss('bandpass', 200, 6200, 1.4, .6, .4, { a: .2 }); tone('sine', 980, 30, 1.1, .5, { t: s.ctx.currentTime + .42 }) },
+    boost: () => { hiss('bandpass', 260, 1700, .6, .9, .34, { a: .14 }) },
+    alarm: () => [0, .16].forEach(d => tone('square', 740, 560, .11, .07, { t: s.ctx.currentTime + d })),
+    ui: () => tone('sine', 880, 1180, .05, .09), ok: () => { tone('triangle', 620, 940, .1, .15); tone('sine', 1240, 1240, .16, .08, { t: s.ctx.currentTime + .06 }) },
+    radio: () => { hiss('bandpass', 1900, 1500, 2.2, .09, .1); tone('sine', 1480, 1480, .05, .05) },
+    charge: v => { tone('sawtooth', 55, 420, 1.9, .2 * v, { a: 1.5 }); tone('sine', 110, 1240, 1.9, .14 * v, { a: 1.6 }) },
+    roar: v => { tone('sawtooth', 94, 33, 1.7, .4 * v, { a: .12 }); tone('sawtooth', 101, 29, 1.8, .34 * v, { a: .1, det: 30 }); hiss('bandpass', 320, 110, 1.4, 1.7, .6 * v, { a: .16 }) },
+    win: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .55, .16, { t: s.ctx.currentTime + i * .11 })),
+    lose: () => [392, 349, 294, 196].forEach((f, i) => tone('sawtooth', f, f * .98, .55, .08, { t: s.ctx.currentTime + i * .2 })),
+  }
+  const play = (name, v = 1) => {
+    if (!s.ctx || !s.on || v < .03) return
+    const t = s.ctx.currentTime, gap = { enemy: .05, hit: .035, boom: .06, hurt: .08, shield: .08, alarm: 1.1 }[name] ?? 0
+    if (t - (s.last[name] ?? -9) < gap) return
+    s.last[name] = t; SFX[name](v)
+  }
+
+  // 🚀 Engine hum follows the throttle
+  const startEngine = () => {
+    const c = s.ctx, g = s.eng = gainNode(0, s.fx), f = s.engF = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 200; f.connect(g)
+    s.engO = [44, 66.5, 88.6].map((h, i) => { const o = c.createOscillator(); o.type = i === 1 ? 'triangle' : 'sawtooth'; o.frequency.value = h; o.connect(gainNode(.16, f)); o.start(); return [o, h] })
+    const n = c.createBufferSource(); n.buffer = s.noise; n.loop = true; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 420; nf.Q.value = .5; n.connect(nf); s.wind = gainNode(.0, g); nf.connect(s.wind); n.start()
+  }
+  const engine = (level, boosting) => {
+    if (!s.ctx) return
+    const t = s.ctx.currentTime
+    s.eng.gain.setTargetAtTime(level * .34 * (boosting ? 1.5 : 1), t, .12); s.engF.frequency.setTargetAtTime(140 + level * 420 + (boosting ? 700 : 0), t, .15)
+    s.engO.forEach(([o, h]) => o.frequency.setTargetAtTime(h * (.7 + level * .5 + (boosting ? .35 : 0)), t, .2)); s.wind.gain.setTargetAtTime(level * .22 + (boosting ? .5 : 0), t, .2)
+  }
+
+  // 🎼 Music: sixteen-step sequencer whose layers open up as the fight gets hotter
+  const MOODS = [[0, 5, 3, 7], [0, 1, 5, 3], [0, -2, 1, 0], [0, 3, -1, 0], [0, 1, 0, -2], [0, 3, 5, 6], [0, 1, 0, 6]]
+  const ARP = [0, 7, 12, 15, 7, 12, 19, 15, 0, 7, 12, 14, 19, 15, 12, 7]
+  const hz = n => 440 * 2 ** ((n - 69) / 12)
+  const setSong = song => { if (s.song === song) return; s.song = song; s.step = 0; if (s.ctx) s.next = s.ctx.currentTime + .1 }
+  const tickMusic = () => {
+    if (!s.ctx || !s.song || !s.on) return
+    const c = s.ctx, { root, bpm, mood } = s.song, dt = 60 / bpm / 4, o = s.mus
+    if (s.next < c.currentTime - .3) s.next = c.currentTime + .05
+    while (s.next < c.currentTime + .14) {
+      const t = s.next, st = s.step % 16, bar = Math.floor(s.step / 16), n = root + MOODS[mood][Math.floor(bar / 2) % 4], I = s.intensity
+      if (st === 0 && bar % 2 === 0) [0, 7, 12, 15].forEach((k, i) => { tone('sawtooth', hz(n + 12 + k), hz(n + 12 + k), dt * 30, .028, { t, a: .5, to: o, det: i * 5 - 8 }); tone('sine', hz(n + 24 + k), hz(n + 24 + k), dt * 30, .03, { t, a: .9, to: s.rev }) })
+      if (st % 2 === 0) { const f = hz(n - 12 + (st === 14 ? 12 : 0)); tone('sawtooth', f, f, dt * 1.5, .1 + I * .07, { t, to: o }); tone('square', f / 2, f / 2, dt * 1.6, .07, { t, to: o }) }
+      if (I > .25 && (st % 4 === 0 || (I > .8 && st === 14))) tone('sine', 145, 42, .17, .55, { t, to: o })
+      if (I > .35 && (st === 4 || st === 12)) { hiss('bandpass', 1900, 900, .8, .15, .3, { t, to: o }); tone('triangle', 210, 120, .09, .18, { t, to: o }) }
+      if (I > .3) hiss('highpass', 8000, 7000, .7, st % 4 === 2 ? .07 : .025, .07 + I * .03, { t, to: o })
+      if (I > .55) { const f = hz(n + 24 + ARP[(st + bar * 3) % 16]); tone('square', f, f, dt * .9, .034, { t, to: o }); tone('triangle', f, f, dt * 2, .03, { t, to: s.rev }) }
+      if (I > .85 && st % 8 === 0) { const f = hz(n + 36 + pick([0, 3, 7, 10])); tone('sawtooth', f, f, dt * 7, .022, { t, to: s.rev, a: .04 }) }
+      s.step++; s.next += dt
+    }
+  }
+
+  // 📻 Radio voices use only voices installed on this device, so no text leaves the browser
+  const VOICES = { ECHO: [1.12, 1.02, /samantha|victoria|zira|female|karen/i], VOSS: [.9, 1.05, /moira|tessa|fiona|karen|hazel/i], MARROW: [.62, .92, /daniel|alex|fred|david|male/i], 'THE PRIME': [.1, .78, /zarvox|fred|daniel|david/i] }
+  const speak = (who, text) => {
+    play('radio'); if (!s.voice || !s.on || !s.ctx || !window.speechSynthesis) return
+    const all = speechSynthesis.getVoices().filter(v => v.localService && v.lang.startsWith('en')); if (!all.length) return
+    const [pitch, rate, want] = VOICES[who] ?? [1, 1, /./], u = new SpeechSynthesisUtterance(text)
+    u.voice = all.find(v => want.test(v.name)) ?? all[0]; u.pitch = pitch; u.rate = rate * 1.06; u.volume = .9; speechSynthesis.cancel(); speechSynthesis.speak(u)
+  }
+  const hush = () => window.speechSynthesis?.cancel()
+  const set = o => { Object.assign(s, o); if (s.ctx) { s.fx.gain.value = s.sfx; s.mus.gain.value = s.music; s.master.gain.value = s.on ? 1 : 0 } if (!s.voice) hush() }
+  return Object.freeze({ init, play, engine, setSong, tickMusic, speak, hush, set, state: s })
+}
