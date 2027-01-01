@@ -58,6 +58,8 @@ export const createMenu = (root, onPick) => {
     return !!z
   }
   const show = m => { model = m; hover = null; root.innerHTML = m ? html(m) : ''; root.classList.toggle('dense', !!m?.goals); root.scrollTop = 0; paint() }
+  // 📐 In the headset the panel floats just inside the windscreen, at arm's length
+  panel.position.set(0, .03, -.66); panel.scale.setScalar(.33)
   const vr = on => { panel.visible = on && !!model; root.style.visibility = on ? 'hidden' : '' }
-  return Object.freeze({ show, vr, point, panel, progress: v => { const b = root.querySelector('.load i'); if (b) b.style.width = v * 100 + '%' }, get model() { return model }, zone: id => { const z = zones.find(k => k.id === id); return z && { x: ((z.x + z.w / 2) / W - .5) * 2.2, y: (.5 - (z.y + z.h / 2) / H) * 1.65 } }, buttons: () => [...root.querySelectorAll('button:not(:disabled)')] })
+  return Object.freeze({ show, vr, point, panel, progress: v => { const b = root.querySelector('.load i'); if (b) b.style.width = v * 100 + '%' }, get model() { return model }, zone: id => { const z = zones.find(k => k.id === id); return z && { x: ((z.x + z.w / 2) / W - .5) * 2.2 * panel.scale.x, y: (.5 - (z.y + z.h / 2) / H) * 1.65 * panel.scale.y } }, buttons: () => [...root.querySelectorAll('button:not(:disabled)')] })
 }

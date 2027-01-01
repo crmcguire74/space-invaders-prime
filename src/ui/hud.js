@@ -58,6 +58,14 @@ export const createHud = assets => {
   const rest = Object.fromEntries(Object.entries(sticks).map(([k, o]) => [k, o.quaternion.clone()]))
   const lamp = new THREE.PointLight('#8fdcff', .5, 2.4, 1.6); lamp.position.set(0, -.05, -.45); cockpit.add(lamp); cockpit.position.y = -.1
 
+  // 📐 In a headset the cockpit has to be the size of a real one. It was modelled large, which a flat screen hides: 58% gives 25 cm screens, a dashboard 57 cm away and walls an arm's reach apart.
+  // Shrinking around the pilot's eye changes nothing on a flat screen. The gloves were modelled at life size, so they keep it.
+  // The sight hangs 10 m out. Struts must cover it, or the eyes read the cockpit as larger and further than that
+  const head = { on: false, size: 1 }, far = () => [plane, commMesh, ring, dot, hitx, ...marks, ...wounds.map(w => w.m)]
+  const headset = (on, size = .58) => {
+    Object.assign(head, { on, size: on ? size : 1 }); cockpit.scale.setScalar(head.size); cockpit.position.y = -.1 * head.size; lamp.distance = 2.4 * head.size
+    Object.entries(sticks).forEach(([k, o]) => { const m = k === 'L' ? -1 : 1; o.scale.setScalar(on ? .9 / size : 1); on ? o.position.set(m * .3 / size, -.53 / size, -.27 / size) : o.position.set(m * .43, -.72, -.5) }); far().forEach(m => { m.material.depthTest = on }); commMesh.position.y = on ? 3.05 : 4.85; commMesh.scale.setScalar(on ? .84 : 1)
+  }
   const state = { gs: 100, gh: 100, t: 0, turn: 0, hit: 0, kill: 0, aspect: 1 }
 
   // 🧾 Head-up text: compass, throttle arc, target panel, objective
@@ -86,8 +94,8 @@ export const createHud = assets => {
     if (s.target) { const x = w - 40, y = s.chase ? 560 : 400; text(g, s.target.name.toUpperCase(), x, y, 18, s.target.boss ? RED : WHT, 'right', 700); bar(g, x - 190, y + 15, 190, 7, s.target.hp, s.target.shielded ? '#8a7bff' : RED); text(g, `${Math.round(s.target.dist)} m${s.target.shielded ? '  SHIELDED' : ''}`, x, y + 38, 16, DIM, 'right') }
     if (s.warning && Math.floor(state.t * 3.2) % 2 === 0) { g.shadowColor = 'rgba(255,70,40,.8)'; text(g, s.warning, cx, s.chase ? 560 : 500, 26, RED, 'center', 700) }
     if (s.pop) { const k = Math.min(1, s.pop.t * 3), up = (1 - Math.min(1, (1.5 - s.pop.t) * 6)) * 14; g.globalAlpha = k; text(g, s.pop.pts, cx, 452 + up, 34, AMB, 'center', 700); text(g, s.pop.text, cx, 482 + up, 20, WHT, 'center', 600); g.globalAlpha = 1 }
-    if (s.xr && s.coach) { const c = s.coach, w0 = 560, x = cx - w0 / 2, y = 470; g.shadowBlur = 0; g.fillStyle = 'rgba(2,10,16,.78)'; g.fillRect(x, y, w0, 150); g.fillStyle = AMB; g.fillRect(x, y + 146, w0 * clamp(c.k ?? 0), 4); text(g, c.title, cx, y + 32, 30, WHT, 'center', 700); if (c.keys) text(g, c.keys.xr ?? '', cx, y + 74, 28, AMB, 'center', 700); text(g, c.tip, cx, y + 114, 19, WHT, 'center', 500) }
-    if (s.banner) { g.globalAlpha = clamp(s.bannerT); text(g, s.banner.toUpperCase(), cx, 218, 32, WHT, 'center', 700); g.globalAlpha = 1 }
+    if (s.xr && s.coach) { const c = s.coach, w0 = 560, x = cx - w0 / 2, y = 150; g.shadowBlur = 0; g.fillStyle = 'rgba(2,10,16,.78)'; g.fillRect(x, y, w0, 150); g.fillStyle = AMB; g.fillRect(x, y + 146, w0 * clamp(c.k ?? 0), 4); text(g, c.title, cx, y + 32, 30, WHT, 'center', 700); if (c.keys) text(g, c.keys.xr ?? '', cx, y + 74, 28, AMB, 'center', 700); g.font = font(19, 500); wrap(g, c.tip, w0 - 50).slice(0, c.keys ? 1 : 3).forEach((l, i) => text(g, l, cx, y + (c.keys ? 114 : 76) + i * 25, 19, WHT, 'center', 500)) }
+    if (s.banner && !(s.xr && s.coach)) { g.globalAlpha = clamp(s.bannerT); text(g, s.banner.toUpperCase(), cx, 218, 32, WHT, 'center', 700); g.globalAlpha = 1 }
     main.t.needsUpdate = true
   }
   const frame = ({ g, w, h }, title) => { g.fillStyle = '#020a10'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(95,227,255,.35)'; g.lineWidth = 2; g.strokeRect(8, 8, w - 16, h - 16); text(g, title, 30, 40, 20, CY, 'left', 700); line(g, [[30, 58], [w - 30, 58]], 'rgba(95,227,255,.25)', 2) }
@@ -137,12 +145,12 @@ export const createHud = assets => {
   }
   const update = (dt, s, input, { eye = P, every = 1 / 24, aspect = 1.78, xr = false }) => {
     state.t += dt; state.acc = (state.acc ?? 0) + dt; state.limX = xr ? .68 : Math.min(.95, .68 * aspect)
-    const k = state.k = Math.min(1, aspect / 1.62); plane.scale.setScalar(k); plane.position.y = .55 * k
+    const k = state.k = Math.min(1, aspect / 1.62) * (head.on ? .84 : 1); plane.scale.setScalar(k); plane.position.y = .55 * k
     placeMarks(s.marks, eye)
     state.hit = Math.max(0, state.hit - dt * 6); state.kill = Math.max(0, state.kill - dt * 3)
     state.gs = s.vit.shield > state.gs ? s.vit.shield : Math.max(s.vit.shield, state.gs - dt * 38); state.gh = s.vit.hull > state.gh ? s.vit.hull : Math.max(s.vit.hull, state.gh - dt * 22)
     wounds.forEach(o => { o.t = Math.max(0, o.t - dt); o.m.visible = o.t > 0; if (!o.m.visible) return; P2.copy(o.dir).applyQuaternion(s.inv); o.m.rotation.z = Math.atan2(P2.y, P2.x); o.m.position.set(eye.x, eye.y, -D); o.m.scale.setScalar(o.big * (1 + Math.max(0, o.t - 1.2) * .5)); o.m.material.opacity = Math.min(1, o.t * 1.6) })
-    const ill = s.vit.hull < 30 ? .5 + .5 * Math.sin(state.t * 5) : 0; lamp.color.set(s.hurtT > .1 && !s.hurtHull ? '#5fd0ff' : s.hurtT > .1 || ill ? '#ff4a2a' : '#8fdcff'); lamp.intensity = .5 + s.hurtT * 2.4 + ill * 1.3
+    const ill = s.vit.hull < 30 ? .5 + .5 * Math.sin(state.t * 5) : 0; lamp.color.set(s.hurtT > .1 && !s.hurtHull ? '#5fd0ff' : s.hurtT > .1 || ill ? '#ff4a2a' : '#8fdcff'); lamp.intensity = (.5 + s.hurtT * 2.4 + ill * 1.3) * head.size ** 1.6
     hitx.visible = state.hit > 0 || state.kill > 0; hitx.material.color.set(state.kill > 0 ? RED : WHT); hitx.scale.setScalar(1 + state.kill * .9); ring.material.color.set(s.lock >= 1 ? RED : s.onTarget ? AMB : CY); ring.rotation.z = s.lock > 0 && s.lock < 1 ? state.t * 4 : 0
     if (state.acc > every) { state.acc = 0; const i = state.turn++ % 4; i % 2 === 0 ? drawMain(s) : cockpit.visible && [drawRadar, drawShip, drawRadar, drawArms][(state.turn >> 1) % 4](s); const k = Math.max(s.hurtT, s.vit.hull < 30 && Math.random() < .3 ? .4 : 0); if (k > .08 && cockpit.visible) tear(pickScreen(), k) }
     if (sticks.R) { const f = Math.exp(-dt * 12); state.p = (state.p ?? 0) * f + input.pitch * (1 - f); state.y = (state.y ?? 0) * f + input.yaw * (1 - f); state.r = (state.r ?? 0) * f + input.roll * (1 - f); state.th = (state.th ?? 0) * f + (input.boost ? 1 : input.throttle * .6) * (1 - f)
@@ -152,5 +160,5 @@ export const createHud = assets => {
     commMesh.visible = !!line && !!xr; if (!commMesh.visible) return
     const { g, w, h } = comm; g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(2,10,16,.72)'; g.fillRect(0, 0, w, h); g.fillStyle = line.color; g.fillRect(0, 0, 6, h); text(g, line.who, 30, 34, 26, line.color, 'left', 700); g.font = font(31, 500); wrap(g, line.text, w - 60).forEach((l, i) => text(g, l, 30, 82 + i * 38, 31, WHT, 'left', 500)); comm.t.needsUpdate = true
   }
-  return Object.freeze({ group, cockpit, update, comms, hit: () => { state.hit = 1 }, hurt: (dir, hull, dmg) => { const o = wounds.find(w => w.t > 0 && w.dir.dot(dir) > .9) ?? wounds.reduce((a, b) => (b.t < a.t ? b : a)); o.dir.copy(dir); o.t = 1.5; o.big = .92 + Math.min(.22, dmg / 90); o.m.material.color.set(hull ? '#ff3b22' : '#58ccff') }, killed: () => { state.kill = 1 }, show: v => { group.visible = v } })
+  return Object.freeze({ group, cockpit, update, comms, hit: () => { state.hit = 1 }, hurt: (dir, hull, dmg) => { const o = wounds.find(w => w.t > 0 && w.dir.dot(dir) > .9) ?? wounds.reduce((a, b) => (b.t < a.t ? b : a)); o.dir.copy(dir); o.t = 1.5; o.big = .92 + Math.min(.22, dmg / 90); o.m.material.color.set(hull ? '#ff3b22' : '#58ccff') }, killed: () => { state.kill = 1 }, headset, show: v => { group.visible = v } })
 }

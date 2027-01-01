@@ -116,6 +116,26 @@ def cockpit():
         k.tube((s*.3, 1.3, -1.02), (s*.3, .2, -1.12), .13, .11, 12, 'black')
     k.box((0, .1, -1.15), (2.4, 2.4, .08), 'black'); k.box((0, -.42, -.35), (.62, .2, 1.3), 'black', r=(-10, 0, 0)); k.box((0, -.7, .1), (2.6, .1, 2.2), 'black')
     k.box((0, .05, .9), (2.3, 1.1, .08), 'black')
+    # 🔘 Human-sized detail. In VR the cockpit is drawn at 58%, so a 1 cm switch is about .018 here
+    import random; r = random.Random(11)
+    def switches(x, y, z, nx, nz, dx, dz, tilt=0, turn=0):
+        k.M = at(x, y, z) @ rot(0, 0, turn) @ rot(tilt, 0, 0)
+        for i in range(nx):
+            for j in range(nz):
+                px, pz, kind = (i-(nx-1)/2)*dx, (j-(nz-1)/2)*dz, r.random()
+                k.box((px, -.002, pz), (.022, .006, .03), 'black', bevel=0)
+                if kind < .55: k.tube((px, -.004, pz), (px, -.034, pz + r.choice((-.012, .012))), .0045, .0065, 6, 'lite')
+                elif kind < .8: k.box((px, -.009, pz), (.017, .012, .017), r.choice(('gorange', 'gblue', 'grey', 'grey')), bevel=0)
+                else: k.turned([(0, .014), (.016, .012), (.02, .009)], 'grey', n=10, M=at(px, 0, pz) @ rot(90))
+                k.box((px, -.001, pz + .023), (.02, .003, .004), 'lite', bevel=0)
+        k.M = Matrix()
+    for s in (-1, 1):
+        k.box((s*.53, .9, -.232), (.5, .035, .062), 'gun', r=(0, 0, -s*17)); switches(s*.53, .88, -.232, 9, 1, .05, .05, 0, -s*17)
+        switches(s*.4, .765, -.80, 5, 1, .045, .05, 28); k.box((s*.72, .8, -.72), (.3, .03, .26), 'gun', r=(-30, 0, -s*35)); switches(s*.71, .78, -.72, 5, 4, .05, .055, -30, -s*35)
+        k.box((s*.8, .28, -.462), (.3, .44, .02), 'gun'); switches(s*.8, .28, -.45, 5, 7, .05, .058, -90)
+        for i in range(7): k.turned([(0, .008), (.004, .006)], 'grey', n=8, M=at(s*(.77+i*.03), 1.47-i*.065, -.14+i*.11) @ rot(90))
+    # overhead panel, just out of sight on a flat screen
+    k.box((0, .5, .74), (.56, .5, .07), 'dark', r=(-14, 0, 0)); k.box((0, .5, .70), (.5, .44, .02), 'gun', r=(-14, 0, 0)); switches(0, .5, .685, 8, 6, .055, .066, 76)
     K['cockpit'] = k
     # 🕹 flight sticks with gloved hands; origin is the pivot
     for name, s in (('stickL', -1), ('stickR', 1)):
