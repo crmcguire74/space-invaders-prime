@@ -1,8 +1,19 @@
-// 🔊 Every sound is synthesised in the browser: effects, engine, and adaptive music. Radio voices are recorded
+// 🔊 Recorded effects placed in 3D around the ship, layered engine and ambience loops, adaptive synthesised music, and recorded radio voices.
+// Each effect also has a small synthesised version. It adds weight under the recording, and covers for it until it has loaded
 import { rand, pick } from '../core/math.js'
 import VOICES from '../data/voices.json'
+import SOUNDS from '../data/sounds.json'
 
-const BASE = import.meta.env.BASE_URL + 'assets/voices/'
+const ROOT = import.meta.env.BASE_URL + 'assets/', BASE = ROOT + 'voices/'
+// 🎛 How each recorded effect is mixed. vol: level, n: takes to choose from, pitch: random spread, cut: longest length in seconds,
+// ref: distance at which it starts to fade, under: level of the synthesised layer, wet: echo
+const MIX = Object.freeze({
+  laser: { vol: .5, n: 3, pitch: .05, cut: .42, under: .55, wet: .05 }, enemy: { vol: .6, n: 2, pitch: .1, cut: .7, ref: 110, under: 0, wet: .1 }, hit: { vol: .6, n: 2, pitch: .12, cut: .5, ref: 170, under: .25 },
+  hurt: { vol: .95, n: 2, pitch: .07, under: .5 }, shield: { vol: .7, n: 2, pitch: .08, ref: 150, under: .3 }, boom: { vol: 1, n: 3, pitch: .14, ref: 230, under: .35, wet: .22 }, big: { vol: 1.25, n: 2, pitch: .06, ref: 700, under: .7, wet: .35, dip: true },
+  missile: { vol: .8, pitch: .05, ref: 160, under: .2 }, lock: { vol: .32, under: 0 }, pickup: { vol: .6, under: .3 }, gate: { vol: .8, pitch: .03, under: .35 }, emp: { vol: 1.1, under: .5, wet: .3, dip: true }, boost: { vol: .8, pitch: .04, under: .3 },
+  alarm: { vol: .3, under: 0 }, ui: { vol: .4, under: 0 }, ok: { vol: .5, under: 0 }, radio: { vol: .3, cut: .5, under: 0 }, charge: { vol: .9, ref: 500, under: .4 }, beam: { vol: 1, ref: 500, wet: .2, dip: true }, roar: { vol: 1.15, n: 2, pitch: .06, ref: 600, under: .4, wet: .4 },
+  win: { vol: .8, under: 0 }, lose: { vol: .8, under: 0 }, warp: { vol: .8, pitch: .08, ref: 420, wet: .25 }, groan: { vol: .6, pitch: .1 }, flyby: { vol: .9, n: 2, pitch: .12, ref: 60 }, whiz: { vol: .55, pitch: .16, ref: 26 },
+})
 
 export const createAudio = () => {
   const s = { ctx: null, on: true, music: .55, sfx: .8, voice: true, intensity: 0, song: null, step: 0, next: 0, last: {} }
@@ -10,11 +21,12 @@ export const createAudio = () => {
     if (s.ctx) { s.ctx.state === 'suspended' && s.ctx.resume(); return }
     const c = s.ctx = new (window.AudioContext || window.webkitAudioContext)()
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(c.destination)
-    s.master = gainNode(1, comp); s.fxD = gainNode(1, s.master); s.musD = gainNode(1, s.master); s.fx = gainNode(s.sfx, s.fxD); s.mus = gainNode(s.music, s.musD); s.vox = gainNode(1.15, s.master)
+    s.master = gainNode(1, comp); s.fxD = gainNode(1, s.master); s.musD = gainNode(1, s.master); s.fx = gainNode(s.sfx, s.fxD); s.mus = gainNode(s.music, s.musD); s.vox = gainNode(1.15, s.master); s.dip = gainNode(1, s.musD); s.mus.disconnect(); s.mus.connect(s.dip)
     const len = c.sampleRate * 2, b = s.noise = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
     // 🏛 Small generated reverb for the music
     const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 2.6 }
     s.rev = c.createConvolver(); s.rev.buffer = ir; s.rev.connect(gainNode(.35, s.mus))
+    s.echo = c.createConvolver(); s.echo.buffer = ir; s.echo.connect(gainNode(.5, s.fx)); loadBank()
     startEngine(); s.want?.forEach(l => clip(l.text))
   }
   const gainNode = (v, to) => { const g = s.ctx.createGain(); g.gain.value = v; g.connect(to); return g }
@@ -47,24 +59,41 @@ export const createAudio = () => {
     win: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .55, .16, { t: s.ctx.currentTime + i * .11 })),
     lose: () => [392, 349, 294, 196].forEach((f, i) => tone('sawtooth', f, f * .98, .55, .08, { t: s.ctx.currentTime + i * .2 })),
   }
-  const play = (name, v = 1) => {
-    if (!s.ctx || !s.on || v < .03) return
-    const t = s.ctx.currentTime, gap = { enemy: .05, hit: .035, boom: .06, hurt: .08, shield: .08, alarm: 1.1 }[name] ?? 0
-    if (t - (s.last[name] ?? -9) < gap) return
-    s.last[name] = t; SFX[name](v)
+  // 💿 Recorded effects, decoded once. Loops get their ends blended so they never click
+  const bank = new Map(), voices = new Set()
+  const seamless = b => { const c = s.ctx, r = b.sampleRate, skip = Math.floor(r * .06), x = Math.floor(r * .5), n = b.length - skip * 2 - x, o = c.createBuffer(b.numberOfChannels, n, r); for (let k = 0; k < b.numberOfChannels; k++) { const a = b.getChannelData(k), d = o.getChannelData(k); for (let i = 0; i < n; i++) { const w = i / x; d[i] = i < x ? a[skip + i] * Math.sin(w * Math.PI / 2) + a[skip + n + i] * Math.cos(w * Math.PI / 2) : a[skip + i] } } return o }
+  const loadBank = () => SOUNDS.forEach(n => fetch(`${ROOT}sfx/${n}.mp3`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => s.ctx.decodeAudioData(b)).then(b => { bank.set(n, n.startsWith('loop') ? seamless(b) : b); if (n.startsWith('loop')) startLoop(n.slice(5)) }).catch(() => {}))
+  const take = (name, m) => { const k = m.n ? `${name}-${1 + Math.floor(Math.random() * m.n)}` : name; return bank.get(k) ?? (m.n ? bank.get(`${name}-1`) : null) }
+  const sample = (name, v, pos, rate = 1) => {
+    const m = MIX[name], b = m && take(name, m); if (!b) return false; if (voices.size > 34 && v < .6) return true
+    const c = s.ctx, t = c.currentTime, n = c.createBufferSource(); n.buffer = b; n.playbackRate.value = rate * (1 + rand(-1, 1) * (m.pitch ?? 0)); const g = c.createGain(); g.gain.value = m.vol * v; n.connect(g); let out = g
+    if (pos) { const p = c.createPanner(); p.panningModel = s.hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = m.ref ?? 150; p.rolloffFactor = 1.25; p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; const d = Math.hypot(pos.x - s.ear.x, pos.y - s.ear.y, pos.z - s.ear.z), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(900, 19000 * Math.exp(-d / ((m.ref ?? 150) * 5))); g.connect(f); f.connect(p); out = p } // far sounds lose their edge
+    out.connect(s.fx); if (m.wet) { const w = c.createGain(); w.gain.value = m.wet; out.connect(w); w.connect(s.echo) }
+    n.start(t); if (m.cut) { g.gain.setValueAtTime(m.vol * v, t + m.cut * .55); g.gain.exponentialRampToValueAtTime(.0008, t + m.cut); n.stop(t + m.cut + .02) }
+    if (m.dip && v > .5) { s.dip.gain.cancelScheduledValues(t); s.dip.gain.setTargetAtTime(.35, t, .04); s.dip.gain.setTargetAtTime(1, t + .7, .5) }
+    voices.add(n); n.onended = () => { voices.delete(n); out.disconnect() }; return true
   }
+  const GAP = { enemy: .05, hit: .035, boom: .05, hurt: .08, shield: .07, alarm: 1.6, whiz: .09, flyby: .5, groan: 7, warp: .4 }
+  const due = name => { const t = s.ctx.currentTime; if (t - (s.last[name] ?? -9) < (GAP[name] ?? 0)) return false; s.last[name] = t; return true }
+  const play = (name, v = 1, rate = 1) => { if (!s.ctx || !s.on || v < .03 || !due(name)) return; const ok = sample(name, v, null, rate), u = ok ? MIX[name].under ?? 0 : 1; if (u && SFX[name]) SFX[name](v * u) }
+  // 📍 A sound somewhere in the world. Quieter and duller with distance, and heard from its own direction
+  const at = (name, pos, v = 1, rate = 1) => { if (!s.ctx || !s.on || !s.ear || !due(name)) return; const k = Math.max(0, 1.2 - Math.hypot(pos.x - s.ear.x, pos.y - s.ear.y, pos.z - s.ear.z) / ((MIX[name].ref ?? 150) * 7)) * v; if (k < .03) return; const ok = sample(name, v, pos, rate), u = ok ? MIX[name].under ?? 0 : 1; if (u && SFX[name]) SFX[name](Math.min(1, k) * u) }
+  const listen = (p, f, u) => { s.ear = { x: p.x, y: p.y, z: p.z }; if (!s.ctx) return; const l = s.ctx.listener; if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z) } }
 
-  // 🚀 Engine hum follows the throttle
+  // 🚀 Engine: recorded turbine and afterburner loops over a synthesised hum, all following the throttle
+  const loops = {}, AMBIENT = Object.freeze({ cabin: .16, battle: .4, machine: .5, wind: .34 })
+  const startLoop = name => { const n = s.ctx.createBufferSource(); n.buffer = bank.get('loop-' + name); n.loop = true; const g = gainNode(0, s.fx); n.connect(g); n.start(); loops[name] = { n, g } }
   const startEngine = () => {
     const c = s.ctx, g = s.eng = gainNode(0, s.fx), f = s.engF = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 200; f.connect(g)
     s.engO = [44, 66.5, 88.6].map((h, i) => { const o = c.createOscillator(); o.type = i === 1 ? 'triangle' : 'sawtooth'; o.frequency.value = h; o.connect(gainNode(.16, f)); o.start(); return [o, h] })
-    const n = c.createBufferSource(); n.buffer = s.noise; n.loop = true; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 420; nf.Q.value = .5; n.connect(nf); s.wind = gainNode(.0, g); nf.connect(s.wind); n.start()
   }
   const engine = (level, boosting) => {
     if (!s.ctx) return
-    const t = s.ctx.currentTime
-    s.eng.gain.setTargetAtTime(level * .34 * (boosting ? 1.5 : 1), t, .12); s.engF.frequency.setTargetAtTime(140 + level * 420 + (boosting ? 700 : 0), t, .15)
-    s.engO.forEach(([o, h]) => o.frequency.setTargetAtTime(h * (.7 + level * .5 + (boosting ? .35 : 0)), t, .2)); s.wind.gain.setTargetAtTime(level * .22 + (boosting ? .5 : 0), t, .2)
+    const t = s.ctx.currentTime, set = (k, v, r, lag = .15) => { const l = loops[k]; if (!l) return; l.g.gain.setTargetAtTime(v, t, lag); if (r) l.n.playbackRate.setTargetAtTime(r, t, .25) }
+    s.eng.gain.setTargetAtTime(level * (loops.engine ? .15 : .34), t, .12); s.engF.frequency.setTargetAtTime(140 + level * 420 + (boosting ? 500 : 0), t, .15)
+    s.engO.forEach(([o, h]) => o.frequency.setTargetAtTime(h * (.7 + level * .5 + (boosting ? .35 : 0)), t, .2))
+    set('engine', level * .42, .72 + level * .5 + (boosting ? .18 : 0)); set('burner', boosting ? .5 : 0, boosting ? 1.06 : .8, boosting ? .1 : .3)
+    Object.entries(AMBIENT).forEach(([k, v]) => set(k, level && (k === 'cabin' || k === s.place) ? v : 0, 0, .8))
   }
 
   // 🎼 Music: sixteen-step sequencer whose layers open up as the fight gets hotter
@@ -104,5 +133,5 @@ export const createAudio = () => {
   }
   s.talking = () => !!live.src
   const set = o => { Object.assign(s, o); if (s.ctx) { s.fx.gain.value = s.sfx; s.mus.gain.value = s.music; s.master.gain.value = s.on ? 1 : 0 } if (!s.voice) hush() }
-  return Object.freeze({ init, play, engine, setSong, tickMusic, speak, preload, hush, set, state: s })
+  return Object.freeze({ init, play, at, listen, engine, setSong, tickMusic, speak, preload, hush, set, state: s })
 }

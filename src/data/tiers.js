@@ -12,25 +12,25 @@ export const PROLOGUE = say(
 
 export const TIERS = Object.freeze([
   {
-    id: 'ringfall', name: 'Ringfall', place: 'Haven orbit', clock: 47 * 60, music: { root: 45, bpm: 132, mood: 0 },
+    id: 'ringfall', name: 'Ringfall', place: 'Haven orbit', clock: 47 * 60, music: { root: 45, bpm: 132, mood: 0 }, sound: 'battle',
     brief: "Founders' Day fireworks are going off over Haven when the first ones shoot back. Drones are pouring over Ringhold Station. Hold them off until the station guns are back.",
     env: { pano: 'haven_orbit', sun: { dir: [.62, .2, -.72], color: '#ffe2c0', power: 3.6 }, ambient: ['#5b78b8', '#1a2438', .55],
       planets: [{ map: 'haven', r: 6600, at: [-800, -7600, -4600], tilt: .5, air: '#4aa3ff', glow: 1.2 }, { map: 'shard', r: 420, at: [-5200, 3000, -6000], tilt: .2, glow: 2 }] },
-    setup: 'station', start: [0, 40, 900], models: ['station', 'hornet', 'talon'],
+    setup: 'station', start: [0, 40, 900], models: ['station', 'hornet', 'talon', 'bulwark'],
     stages: [
       { type: 'training', objective: 'Flight training', tip: 'Follow each step. Nothing can hurt you yet.',
         say: say([V, 'Peregrine, you are the only bird I have off the deck. Run your checks, and make it quick.'], [E, 'Hello, Rook. I am ECHO. I have four seconds of flight experience. Let us improve on that.']) },
       { type: 'waves', objective: 'Protect Ringhold Station', protect: true, tip: 'Shoot down 3 waves of drones. You lose if the station reaches 0%.',
         say: say([V, 'Hornets inbound, Rook. Your job is simple. Shoot down every drone before they break the station.'], [E, 'Three waves. If the station falls, we lose. Stay close to it.']),
         waves: [[['hornet', 4]], [['hornet', 6]], [['talon', 2], ['hornet', 4]]] },
-      { type: 'waves', objective: 'Break the second wave', protect: true, tip: 'Shoot down 2 waves of Talons. Keep the station alive.',
+      { type: 'waves', objective: 'Break the second wave', protect: true, tip: 'Shoot down 3 waves. The last one is a Bulwark gunship, so save missiles.',
         say: say([V, 'Guns are at sixty percent. Talons inbound, flying in pairs.'], [E, 'Lock on and use a missile. I have been looking forward to the missiles.']),
-        waves: [[['talon', 4]], [['talon', 3], ['hornet', 6]]] },
+        guns: true, waves: [[['talon', 4]], [['talon', 3], ['hornet', 6]], [['bulwark', 1], ['hornet', 3]]] },
     ],
     outro: say([V, 'Station guns are up. That was good flying.'], [E, 'Commander, the swarm was a screen. I hear something behind it. It is not a transmission, Rook. It is a countdown.']),
   },
   {
-    id: 'shatterbelt', name: 'The Shatterbelt', place: 'The broken moon', clock: 41 * 60, music: { root: 43, bpm: 140, mood: 1 },
+    id: 'shatterbelt', name: 'The Shatterbelt', place: 'The broken moon', clock: 41 * 60, music: { root: 43, bpm: 140, mood: 1 }, sound: 'machine',
     brief: "The shortest way to the signal runs through what is left of Haven's second moon. Hit the nav gates at full burn before the window shuts. Something in the rubble has been eating ships for twenty-two years.",
     env: { pano: 'shatterbelt', sun: { dir: [-.5, .32, -.8], color: '#ffc98f', power: 3.8 }, ambient: ['#7d8a8c', '#3a2618', .5],
       planets: [{ map: 'shard', r: 2600, at: [4200, -900, -7600], tilt: .6, glow: 3 }] },
@@ -45,9 +45,9 @@ export const TIERS = Object.freeze([
     outro: say([E, 'There is a flight recorder in the wreckage. It belongs to Captain Dane Marrow.'], [V, 'Dane died at Ringfall. I watched him go.'], [E, 'The cockpit was empty, Commander.']),
   },
   {
-    id: 'kharos', name: 'Kharos Descent', place: 'The red planet', clock: 33 * 60, music: { root: 40, bpm: 144, mood: 2 },
+    id: 'kharos', name: 'Kharos Descent', place: 'The red planet', clock: 33 * 60, music: { root: 40, bpm: 144, mood: 2 }, sound: 'wind',
     brief: 'A relay on Kharos is feeding power to the gate. Flak owns the sky, so go in under it. Follow the canyon, stay low, and bring down all three pylons.',
-    env: { pano: 'kharos_surface', sun: { dir: [-.35, .28, -1], color: '#ffb27a', power: 3.4 }, ambient: ['#e08a5c', '#4a1c10', .9], fog: ['#b0532a', .00042], planets: [] },
+    env: { pano: 'kharos_surface', sun: { dir: [-.35, .28, -1], color: '#ffb27a', power: 3.4 }, ambient: ['#e08a5c', '#4a1c10', .9], dust: ['#ffb27a', .8], fog: ['#b0532a', .00042], planets: [] },
     setup: 'canyon', start: [0, 90, 350], models: ['pylon', 'flak', 'skitter', 'wraith'],
     stages: [
       { type: 'canyon', objective: 'Destroy the relay pylons', targets: 3, tip: 'Stay low in the canyon and destroy 3 gold pylons.',
@@ -57,9 +57,9 @@ export const TIERS = Object.freeze([
     outro: say([E, 'Relay is down. The gate has lost a third of its power.'], [P, 'Small light. You brought it back to me.'], [E, 'Rook. It was not talking to you.']),
   },
   {
-    id: 'veil', name: 'The Veil', place: 'The nebula', clock: 26 * 60, music: { root: 38, bpm: 126, mood: 3 },
+    id: 'veil', name: 'The Veil', place: 'The nebula', clock: 26 * 60, music: { root: 38, bpm: 126, mood: 3 }, sound: 'cabin',
     brief: 'Radar is blind inside the Veil. Wrecks of the old fleet hang in the fog, and some of them are not as dead as they look. Trust your eyes.',
-    env: { pano: 'the_veil', sun: { dir: [.2, .35, -.9], color: '#e9b8ff', power: 2.6 }, ambient: ['#8a5fd0', '#1c2f60', .9], fog: ['#39205f', .00034],
+    env: { pano: 'the_veil', sun: { dir: [.2, .35, -.9], color: '#e9b8ff', power: 2.6 }, ambient: ['#8a5fd0', '#1c2f60', .9], dust: ['#d9b0ff', 1.2], fog: ['#39205f', .00034],
       planets: [{ map: 'giant', r: 2300, at: [-5600, 1500, -7000], tilt: .35, air: '#c08cff' }] },
     setup: 'wrecks', start: [0, 0, 700], jam: true, models: ['wreck', 'mine', 'sickle', 'marauder', 'reaper'],
     stages: [
@@ -72,7 +72,7 @@ export const TIERS = Object.freeze([
     outro: say([M, 'It let go. Ten seconds, maybe less. Blockade codes, sending now.'], [M, 'Tell Imani I held the line.'], [V, 'He did. Keep flying, Rook.']),
   },
   {
-    id: 'ironline', name: 'The Iron Line', place: 'Enemy territory', clock: 18 * 60, music: { root: 36, bpm: 138, mood: 4 },
+    id: 'ironline', name: 'The Iron Line', place: 'Enemy territory', clock: 18 * 60, music: { root: 36, bpm: 138, mood: 4 }, sound: 'battle',
     brief: 'The dreadnought Sovereign sits across the only road to the gate. Strip its four shield generators, then put everything you have into the bridge.',
     env: { pano: 'iron_line', sun: { dir: [-.7, .15, -.6], key: [-.75, .55, .5], color: '#ffb08c', power: 4.6 }, ambient: ['#d08878', '#4a2430', 1.5], fill: 2.2,
       planets: [{ map: 'ironmoon', r: 2500, at: [5200, -2300, -6800], tilt: .4, air: '#ff4a2a', glow: 2.2 }] },
@@ -89,7 +89,7 @@ export const TIERS = Object.freeze([
     outro: say([E, 'That part left. I was not built from its core, Rook. I am what walked away.'], [V, 'Then I am very glad you did. The road is open.']),
   },
   {
-    id: 'crowngate', name: 'The Crown Gate', place: "The armada's door", clock: 9 * 60, music: { root: 41, bpm: 146, mood: 5 },
+    id: 'crowngate', name: 'The Crown Gate', place: "The armada's door", clock: 9 * 60, music: { root: 41, bpm: 146, mood: 5 }, sound: 'battle',
     brief: 'The gate is already glowing. Four anchor nodes hold it open. Break them all. Then, before the ring collapses, fly through it the wrong way.',
     env: { pano: 'crown_gate', sun: { dir: [0, .3, -1], key: [.3, .7, .3], color: '#ffb884', power: 3 }, ambient: ['#c8663a', '#2a1020', .85],
       planets: [{ map: 'ironmoon', r: 1500, at: [-6800, -1200, -4200], tilt: .9, air: '#ff6a2a', glow: 2.5 }] },
@@ -103,9 +103,9 @@ export const TIERS = Object.freeze([
     outro: say([E, 'The gate is shut. The armada is stranded on the far side of it.'], [E, 'So are we. So is the Prime.']),
   },
   {
-    id: 'prime', name: 'Prime', place: 'The machine world', clock: 3 * 60, music: { root: 33, bpm: 152, mood: 6 },
+    id: 'prime', name: 'Prime', place: 'The machine world', clock: 3 * 60, music: { root: 33, bpm: 152, mood: 6 }, sound: 'machine',
     brief: 'There is a tunnel, and at the end of it an eye the size of a cathedral. Three minutes of power left. End it.',
-    env: { pano: 'machine_world', sun: { dir: [0, .25, -1], key: [.2, .7, .5], color: '#ff9a78', power: 2.6 }, ambient: ['#b04a3c', '#2b1216', 1.1], fog: ['#1c0705', .0002], planets: [] },
+    env: { pano: 'machine_world', sun: { dir: [0, .25, -1], key: [.2, .7, .5], color: '#ff9a78', power: 2.6 }, ambient: ['#b04a3c', '#2b1216', 1.1], dust: ['#ff9a6a', .9], fog: ['#1c0705', .0002], planets: [] },
     setup: 'core', start: [0, 0, 60], models: ['tunnel', 'barrier', 'prime', 'prime_shell', 'hornet', 'watcher', 'talon'],
     stages: [
       { type: 'tunnel', objective: 'Reach the core', tip: 'Steer through the gaps in the barriers.', waves: { 1: [['hornet', 3]], 2: [['watcher', 3]], 3: [['talon', 2]] },

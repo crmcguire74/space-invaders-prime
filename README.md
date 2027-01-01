@@ -57,12 +57,15 @@ The first launch starts with a one-minute flight training that teaches each cont
 | `assets/planets` | Six textured planets as GLB |
 | `assets/renders` | Model and panorama sheets |
 | `public/assets/voices` | One clip per spoken line, recorded with ElevenLabs |
-| `assets/source/voices` | The original voice takes |
-| `tools` | Scripts that build the models, panoramas and voice clips, and the playtest bot |
+| `public/assets/sfx` | Recorded sound effects and loops, made with ElevenLabs |
+| `assets/source/voices`, `assets/source/sfx` | The original takes |
+| `tools` | Scripts that build the models, panoramas, voice clips and sound effects, and the playtest bot |
 
 The simulation and particle pools change objects in place, because copying thousands of them each frame would cost frame rate. Everything else is immutable.
 
 ## 🎙 Changing a line
+
+Sound effects work the same way: put a take in `assets/source/sfx` and run `node tools/audio/sounds.mjs`. Volumes and distances live in the `MIX` table in `src/engine/audio.js`. A missing effect falls back to a synthesized one.
 
 Dialogue lives in `src/data/tiers.js`, `training.js` and `barks.js`. A line without a recording still shows as a subtitle. To add a recording, put the new take in `assets/source/voices`, list it in `tools/audio/voices.mjs`, and run `node tools/audio/voices.mjs` (needs ffmpeg).
 

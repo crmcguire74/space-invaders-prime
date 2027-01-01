@@ -36,11 +36,11 @@ export const STAGES = {
     }
   },
   waves: (G, s) => {
-    let i = 0, wait = 2.2; const total = s.waves.length, st = { hp: 100 }
+    let i = 0, wait = 2.2, gun = 3; const total = s.waves.length, st = { hp: 100 }
     if (G.world.mineSpots) G.world.mineSpots.forEach(p => createFoe(G, 'mine', p))
     G.stationHit = s.protect ? n => { st.hp = Math.max(0, st.hp - n); if (st.hp < 50) G.bark('station', { every: 90 }) } : null
     return {
-      update: dt => { if (fighting(G).length || G.arriving > 0) return; wait -= dt; if (wait < 0 && i < total) { sendWave(G, s.waves[i++]); wait = 1.6; if (s.protect) G.foes.filter(f => f.kind === 'hornet' && !f.prey && Math.random() < .35).forEach(f => { f.prey = { p: G.world.station.position.clone().add(onSphere(60)), v: V() } }); if (i > 1 && i < total + 1) G.bark('wave', { every: 12 }); G.banner(`Wave ${i} of ${total}`) } },
+      update: dt => { if (s.guns && (gun -= dt) < 0) { gun = .32; const t = pick(fighting(G)); if (t) G.allyBolt(G.world.station.position.clone().add(onSphere(50)), center(t), t) } if (fighting(G).length || G.arriving > 0) return; wait -= dt; if (wait < 0 && i < total) { sendWave(G, s.waves[i++]); wait = 1.6; if (s.protect) G.foes.filter(f => f.kind === 'hornet' && !f.prey && Math.random() < .35).forEach(f => { f.prey = { p: G.world.station.position.clone().add(onSphere(60)), v: V() } }); if (i > 1 && i < total + 1) G.bark('wave', { every: 12 }); G.banner(`Wave ${i} of ${total}`) } },
       done: () => i >= total && G.arriving <= 0 && !fighting(G).length, failed: () => st.hp <= 0 && 'Ringhold Station is lost.',
       get progress() { return `${s.protect ? `STATION ${Math.ceil(st.hp)}%   ` : ''}WAVE ${Math.max(1, i)} OF ${total}   ENEMIES ${fighting(G).length}` }, goals: () => [], get bar() { return s.protect ? st.hp / 100 : null },
     }

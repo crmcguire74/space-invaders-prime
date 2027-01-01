@@ -13,8 +13,8 @@ export const FLEET = f({
   crownguard: f({ name: 'Crown Guard', model: 'crownguard', ai: 'gunship', hp: 380, speed: 85, turn: .8, r: 20, fire: 1.5, burst: 5, dmg: 9, range: 900, missiles: 7, score: 1200 }),
   bulwark:    f({ name: 'Bulwark', model: 'bulwark', ai: 'gunship', hp: 850, speed: 26, turn: .22, r: 26, scale: 1.25, fire: 1.3, burst: 4, dmg: 11, range: 1200, missiles: 8, score: 2500, big: true }),
   bastion:    f({ name: 'Bastion', model: 'bastion', ai: 'bastion', hp: 420, speed: 0, turn: .4, r: 12, fire: 2.4, burst: 1, dmg: 9, range: 1100, score: 1200, big: true }),
-  skitter:    f({ name: 'Skitter', model: 'skitter', ai: 'ground', hp: 50, speed: 0, turn: 1.4, r: 9, scale: 1.5, fire: 1.8, burst: 2, dmg: 7, range: 620, score: 200 }),
-  flak:       f({ name: 'Flak tower', model: 'flak', ai: 'ground', hp: 60, speed: 0, turn: .9, r: 9, fire: 1.6, burst: 2, dmg: 7, range: 700, score: 200 }),
+  skitter:    f({ name: 'Skitter', model: 'skitter', ai: 'ground', hp: 50, speed: 0, turn: 1.4, r: 9, scale: 1.5, fire: 2.3, burst: 2, dmg: 4, range: 560, score: 200 }),
+  flak:       f({ name: 'Flak tower', model: 'flak', ai: 'ground', hp: 60, speed: 0, turn: .9, r: 9, fire: 2.1, burst: 2, dmg: 5, range: 660, score: 200 }),
   mine:       f({ name: 'Mine', model: 'mine', ai: 'mine', hp: 8, speed: 0, turn: 0, r: 4, scale: 1.6, dmg: 28, score: 50 }),
   // 🎯 objectives
   pylon:      f({ name: 'Relay pylon', model: 'pylon', ai: 'target', hp: 420, speed: 0, turn: 0, r: 17, hitY: 78, score: 2000, big: true }),

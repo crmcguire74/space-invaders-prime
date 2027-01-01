@@ -58,7 +58,7 @@ const SCREENS = {
 }
 const pct = v => (v === 0 ? 'Off' : Math.round(v * 100) + '%'), stats = () => { const s = game.G.score; return [['Score', s.points.toLocaleString('en-US')], ['Kills', s.kills], ['Accuracy', (s.shots ? Math.min(100, Math.round(s.hits / s.shots * 100)) : 0) + '%']] }
 let back = 'title', shown = null
-const show = (name, arg) => { telling++; shown = [name, arg]; menu.show(SCREENS[name](arg)); menu.vr(!!xr?.session); hud?.show(false); document.body.classList.remove('playing'); $('#touch').hidden = true; $('#hints').hidden = true; coach(null); if (!touchy) menu.buttons()[0]?.focus({ preventScroll: true }) }
+const show = (name, arg) => { telling++; shown = [name, arg]; menu.show(SCREENS[name](arg)); menu.vr(!!xr?.session); hud?.show(false); document.body.classList.remove('playing'); $('#touch').hidden = true; $('#hints').hidden = true; coach(null); if (!touchy) ($('#menu .items .main') ?? menu.buttons()[0])?.focus({ preventScroll: true }) }
 const hide = () => { telling++; shown = null; menu.show(null); menu.vr(!!xr?.session); hud.show(true); document.body.classList.add('playing'); $('#touch').hidden = !touchy || !!xr?.session; hints() }
 // 🎓 Training card and mission card, shown over the flight. The headset draws the same card on its own display
 const DEVICE = { mouse: 'mouse', bot: 'mouse', touch: 'touch', pad: 'pad', xr: 'xr' }

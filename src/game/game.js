@@ -6,6 +6,7 @@ import { BARKS } from '../data/barks.js'
 import * as R from '../core/rules.js'
 import { V, FWD, damp, rand, pick, onSphere, lookQuat, forward } from '../core/math.js'
 import { KIND } from '../engine/fx.js'
+import { createDust, createGlass } from '../engine/space.js'
 import { createFoe, updateFoe, center } from './foes.js'
 import { WORLDS, EXTRA_MODELS, TUNNEL } from './worlds.js'
 import { STAGES } from './missions.js'
@@ -13,6 +14,8 @@ import { STAGES } from './missions.js'
 export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   const { scene, camera } = stage, rig = new THREE.Group(); scene.add(rig); rig.add(hud.cockpit)
   const body = assets.make('peregrine'); rig.add(body); const wash = new THREE.PointLight('#ffb070', 0, 60, 1.5); wash.position.set(0, 0, -8); rig.add(wash)
+  const dust = createDust(scene, assets), glass = createGlass(); hud.cockpit.add(glass.mesh)
+  const cast = o => o.traverse(m => { if (m.isMesh && m.material.isMeshStandardMaterial) { m.castShadow = true; m.receiveShadow = true } }); cast(body); cast(hud.cockpit)
   const G = {
     assets, fx, audio, hud, rig, body, world: null, foes: [], bolts: [], missiles: [], drops: [], time: 0, diff: DIFFICULTY.pilot, vit: R.newVitals(), score: R.newScore(), tier: 0, stageIdx: 0, mission: null, clock: 0, active: false, target: null, lock: 0, view: 'cockpit', beats: PRIME_BEATS, comfort: true, did: { missile: 0, emp: 0, view: 0 }, objective: '', tip: '',
     ship: { p: rig.position, q: rig.quaternion, v: V(), speed: 70, throttle: .55, boosting: false, surge: 0, gun: 0, side: 1, grace: 0, roll: 0 }, cam: { sx: 0, sy: 0, shake: 0 }, msg: { list: [], t: 0, now: null }, banT: 0, ban: '', warn: '', hurtT: 0, gap: 0,
@@ -31,8 +34,11 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   G.cut = lines => { G.msg.list = [...lines]; if (G.msg.now) { G.msg.t = 0; audio.hush() } }
 
   // 🔫 Weapons
-  G.foeBolt = (p, dir, speed, dmg, color, w = 1.6) => { if (G.bolts.length > 240) return; G.bolts.push({ p: p.clone(), prev: p.clone(), v: dir.clone().multiplyScalar(speed), q: lookQuat(dir), life: 4.2, dmg, foe: true, w, len: 13, color: RED.clone().set(color).multiplyScalar(2.3) }); audio.play('enemy', loud(p) * .7); fx.spawn(KIND.glow, p, { size: 9 * w, life: .1, color }) }
-  G.foeMissile = (p, dir) => { if (G.missiles.filter(m => m.foe).length > 4) return; G.missiles.push(missile(p, dir, 235, true)); audio.play('missile', loud(p)); G.bark('missile', { every: 60 }) }
+  G.foeBolt = (p, dir, speed, dmg, color, w = 1.6) => { if (G.bolts.length > 240) return; G.bolts.push({ p: p.clone(), prev: p.clone(), v: dir.clone().multiplyScalar(speed), q: lookQuat(dir), life: 4.2, dmg, foe: true, w, len: 13, color: RED.clone().set(color).multiplyScalar(2.3) }); audio.at('enemy', p); fx.spawn(KIND.glow, p, { size: 9 * w, life: .1, color }) }
+  // 🎇 Fire that is only for show, and station guns that help but never take the kill
+  G.tracer = (from, to, color) => { if (G.bolts.length > 200) return; const v = to.clone().sub(from), d = v.length(); v.setLength(1500); G.bolts.push({ p: from.clone(), prev: from.clone(), v, q: S.q, life: d / 1500, show: true, foe: true, w: 7, len: 60, color: RED.clone().set(color).multiplyScalar(2.2) }) }
+  G.allyBolt = (from, at, f) => { const rel = at.clone().sub(from), d = rel.addScaledVector(f.v, R.leadTime(rel, f.v, 900)).normalize().add(onSphere(.02)).normalize(); G.bolts.push({ p: from.clone(), prev: from.clone(), v: d.multiplyScalar(900), q: S.q, life: 2, dmg: 4, foe: false, ally: true, w: 1.5, len: 20, color: RED.clone().set('#8fe6ff').multiplyScalar(2.2) }) }
+  G.foeMissile = (p, dir) => { if (G.missiles.filter(m => m.foe).length > 4) return; G.missiles.push(missile(p, dir, 235, true)); audio.at('missile', p); G.bark('missile', { every: 60 }) }
   const missile = (p, dir, speed, foe, target) => { const obj = assets.make('missile'); obj.scale.setScalar(foe ? 2 : 1.6); obj.position.copy(p); obj.quaternion.copy(lookQuat(dir)); G.world.root.add(obj); return { obj, p: obj.position, q: obj.quaternion, speed, foe, target, t: 0 } }
   const BLUE = new THREE.Color('#6fdcff').multiplyScalar(2.6), GUNS = [V(-1.6, -.42, -5.8), V(1.6, -.42, -5.8)]
   const aimDir = from => {
@@ -45,7 +51,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     S.gun = PLAYER.laser.rate; S.side *= -1
     const from = GUNS[S.side > 0 ? 1 : 0].clone().applyQuaternion(S.q).add(S.p), dir = (aimDir(from) ?? forward(S.q).multiplyScalar(800).add(S.p).sub(from)).normalize(), reach = G.world.ray(from, dir, PLAYER.laser.speed * PLAYER.laser.life)
     G.bolts.push({ p: from.clone(), prev: from.clone(), v: dir.clone().multiplyScalar(PLAYER.laser.speed), q: lookQuat(dir), life: reach / PLAYER.laser.speed, wall: reach < PLAYER.laser.speed * PLAYER.laser.life - 1, dmg: PLAYER.laser.dmg, foe: false, w: 1, len: 16, color: BLUE })
-    G.score = { ...G.score, shots: G.score.shots + 1 }; fx.glow(from, 2.2, '#7fe0ff', 1.6, .8); audio.play('laser'); on.buzz(.25, 25, 'right')
+    G.score = { ...G.score, shots: G.score.shots + 1 }; fx.glow(from, 3.4, '#7fe0ff', 2, .9); fx.light(from.clone().addScaledVector(dir, 3), '#59c8ff', 26, .09); audio.play('laser'); on.buzz(.25, 25, 'right')
   }
   const launch = () => { if (G.vit.missiles < 1) { audio.play('ui'); return } G.vit = R.spend(G.vit, 'missiles'); const t = G.lock >= 1 ? G.target : null; if (t) G.did = { ...G.did, missile: G.did.missile + 1 }; G.missiles.push(missile(V(S.side * 2.6, -1.4, -2).applyQuaternion(S.q).add(S.p), forward(S.q), PLAYER.missile.speed + S.speed * .3, false, t)); S.side *= -1; audio.play('missile'); on.buzz(.7, 90, 'left') }
   const pulse = () => {
@@ -57,20 +63,20 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
 
   // 💔 Damage
   G.addScore = n => { G.score = { ...G.score, points: G.score.points + n } }
-  G.hurtFoe = (f, dmg, at) => {
-    if (f.dead) return; hud.hit()
-    if (f.shielded) { fx.spawn(KIND.ring, at, { size: 9, grow: 2.4, life: .22, color: '#8a7bff', power: 2 }); audio.play('shield', loud(at) * .5); return }
-    f.hp -= dmg; f.flash = .07; fx.sparks(at, 3, '#ffd08a', 55); fx.spawn(KIND.glow, at, { size: 11, life: .1, color: '#ffe0b0', power: 2 }); audio.play('hit', loud(at))
+  G.hurtFoe = (f, dmg, at, ally) => {
+    if (f.dead) return; if (!ally) hud.hit()
+    if (f.shielded) { fx.spawn(KIND.ring, at, { size: 9, grow: 2.4, life: .22, color: '#8a7bff', power: 2 }); audio.at('shield', at, .7); return }
+    f.hp -= dmg; f.flash = .07; fx.sparks(at, 3, '#ffd08a', 55); fx.spawn(KIND.glow, at, { size: 11, life: .1, color: '#ffe0b0', power: 2 }); audio.at('hit', at)
     if (f.hp <= 0) G.killFoe(f)
   }
   G.killFoe = (f, { silent } = {}) => {
     if (f.dead) return; f.dead = true; const c = center(f).clone(), big = f.def.big || f.def.boss
-    fx.explode(c, Math.min(64, f.r * (big ? 1.5 : 1.2)), { vel: f.v }); audio.play(big ? 'big' : 'boom', Math.max(.25, loud(c))); G.shake(big ? 1.1 : .3 * loud(c)); f.obj.removeFromParent()
-    if (big) for (let i = 1; i < (f.def.boss ? 15 : 6); i++) after(i * .16, () => { fx.explode(c.clone().add(onSphere(f.r * 1.1)), rand(.5, 1) * Math.min(46, f.r)); audio.play('boom', .6) })
+    fx.explode(c, Math.min(64, f.r * (big ? 1.5 : 1.2)), { vel: f.v }); audio.at(big ? 'big' : 'boom', c, 1, big ? 1 : Math.max(.8, 1.15 - f.r / 60)); G.shake(big ? 1.1 : .3 * loud(c)); f.obj.removeFromParent()
+    if (big) for (let i = 1; i < (f.def.boss ? 15 : 6); i++) after(i * .16, () => { const q = c.clone().add(onSphere(f.r * 1.1)); fx.explode(q, rand(.5, 1) * Math.min(46, f.r)); audio.at('boom', q, 1, .8) })
     if (f.kind === 'segment' && f.parent) f.parent.cd = Math.min(f.parent.cd, 1.2)
     if (f.segs) f.segs.forEach((s, i) => after(i * .11, () => G.killFoe(s, { silent: true }))); if (G.target === f) { G.target = null; G.lock = 0 }
     if (silent) return
-    hud.killed(); G.score = R.kill(G.score, f.def.score); on.buzz(.6, 70); if (G.score.combo === 5) G.bark('streak', { every: 60 }); else if (Math.random() < .2) G.bark('kill', { every: 22 })
+    G.dry = 0; const was = G.score.points; hud.killed(); G.score = R.kill(G.score, f.def.score); G.pop = { text: `${f.def.name} destroyed`, pts: `+${(G.score.points - was).toLocaleString('en-US')}`, t: 1.5 }; if (!G.xr) G.hold = f.def.boss ? .7 : big ? .22 : c.distanceTo(S.p) < 260 ? .05 : 0; on.buzz(.6, 70); if (G.score.combo === 5) G.bark('streak', { every: 60 }); else if (Math.random() < .2) G.bark('kill', { every: 22 })
     const roll = Math.random(), need = G.vit.hull < 50 ? 'pickup_hull' : G.vit.missiles < 5 ? 'pickup_missile' : pick(['pickup_hull', 'pickup_missile', 'pickup_missile', 'pickup_emp']); if (f.kind !== 'mine' && !f.def.boss && (f.def.hp > 200 || roll < .17)) drop(need, c)
   }
   const drop = (kind, p) => { const obj = assets.make(kind); obj.position.copy(p); obj.scale.setScalar(2.2); G.world.root.add(obj); G.drops.push({ kind, obj, p: obj.position, t: 0 }) }
@@ -80,10 +86,11 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     if (!G.active || G.god || G.safe || (S.grace > 0 && !pierce)) return; if (!pierce) S.grace = dmg > 12 ? .55 : .05
     const had = G.vit.shield > 0; G.vit = R.hurt(G.vit, dmg * G.diff.hurt * RAMP[G.tier]); G.hurtT = Math.min(1, dmg / 22); G.shake(Math.min(1, dmg / 24)); audio.play(had ? 'shield' : 'hurt'); if (dmg > 12) audio.play('hurt'); on.buzz(Math.min(1, dmg / 20), 120)
     if (from) { const d = V().subVectors(from, S.p).normalize(); fx.spawn(KIND.glow, S.p.clone().addScaledVector(d, 9), { size: 9, life: .16, color: had ? '#6fd0ff' : '#ff7a3a', power: 1.4, alpha: .7 }) }
+    if (G.vit.hull < 45) audio.play('groan')
     if (G.vit.hull < 30 && R.alive(G.vit)) G.bark('hull', { every: 40 })
     if (!R.alive(G.vit)) die('The Peregrine is down.')
   }
-  const die = why => { if (!G.active) return; G.active = false; fx.explode(S.p.clone().addScaledVector(forward(S.q), 14), 16); audio.play('big'); audio.engine(0); audio.hush(); G.msg = { list: [...BARKS.lost], t: .9, now: null }; on.comms(null); hud.comms(null); on.dead(why) }
+  const die = why => { if (!G.active) return; G.active = false; fx.explode(S.p.clone().addScaledVector(forward(S.q), 14), 16); audio.play('big'); audio.play('lose', .8); audio.engine(0); audio.hush(); G.msg = { list: [...BARKS.lost], t: .9, now: null }; on.comms(null); hud.comms(null); on.dead(why) }
 
   // 🌊 New enemies arrive in front of the player
   G.spawnAhead = (kind, n) => { const f = forward(S.q), tunnel = G.world.axis; if (G.world.ceiling) f.setY(Math.max(.1, f.y)).normalize(); const c = S.p.clone().addScaledVector(f, rand(880, 1150)); if (tunnel) c.copy(S.p).lerp(G.world.primeAt, .6).add(onSphere(330)); for (let i = 0; i < n; i++) { const p = c.clone().add(onSphere(rand(70, 240))); if (G.world.ceiling) p.y = Math.max(p.y, 190); after(i * .22, () => createFoe(G, kind, p, { q: lookQuat(V().subVectors(S.p, p)) })) } }
@@ -93,14 +100,14 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   const loadSet = async (env, setup, models, start) => {
     clear(); if (G.pano && G.pano !== env.pano) assets.dropPano(G.pano)
     await Promise.all([assets.load([...models, ...EXTRA_MODELS[setup], 'missile', 'pickup_hull', 'pickup_missile', 'pickup_emp']), stage.setEnvironment(env, assets)])
-    G.pano = env.pano; G.world = WORLDS[setup]({ assets, fx }); scene.add(G.world.root); S.p.set(...start); S.q.identity(); S.v.set(0, 0, -70); stage.update(S.p, 0); await stage.renderer.compileAsync(scene, camera)
+    G.pano = env.pano; G.world = WORLDS[setup]({ assets, fx, sun: V(...(env.sun.key ?? env.sun.dir)).normalize() }); glass.tint(env.sun.color); dust.set(...(env.dust ?? ['#cfe2ff', 1])); scene.add(G.world.root); S.p.set(...start); S.q.identity(); S.v.set(0, 0, -70); stage.update(S.p, 0); await stage.renderer.compileAsync(scene, camera)
   }
   const load = async i => { const t = TIERS[i]; await loadSet(t.env, t.setup, t.models, t.start); G.tier = i; G.clock = t.clock; return t }
   const begin = (idx, { fresh = false } = {}) => {
     const t = TIERS[G.tier], st = t.stages[idx]; G.stageIdx = idx
     if (fresh) { S.p.set(...t.start); S.q.identity(); S.speed = 90; S.throttle = .55; S.v.set(0, 0, -90); if (st.type === 'boss' && G.world.arena) S.p.copy(G.world.arena).add(V(0, 0, 820)); if (G.world.primeAt && idx > 0) S.p.copy(G.world.primeAt).add(V(0, 40, 800)) }
     G.mission?.dispose?.(); G.mission = STAGES[st.type](G, st); G.objective = st.objective; G.tip = st.tip ?? ''; G.active = true; G.gap = 0; S.grace = 1.5; G.card = st.type === 'training' ? 0 : 9; G.say(st.say ?? [])
-    audio.setSong(t.music)
+    audio.setSong(t.music); audio.set({ place: t.sound, hrtf: !!G.xr })
   }
   const nextStage = () => { const t = TIERS[G.tier]; if (t.stages[G.stageIdx].type === 'training') { on.trained?.(); G.score = R.newScore() } if (G.stageIdx + 1 < t.stages.length) { G.vit = R.resupply(G.vit); G.foes.filter(f => f.def.ai === 'bastion').forEach(f => G.killFoe(f, { silent: true })); begin(G.stageIdx + 1) } else { G.active = false; on.clear(G.tier) } }
 
@@ -135,10 +142,11 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   }
   const moveShots = dt => {
     for (const b of G.bolts) {
-      b.prev.copy(b.p); b.p.addScaledVector(b.v, dt); b.life -= dt
-      if (b.foe) { if (b.dmg && G.active && R.segDist2(S.p, b.prev, b.p) < 30) { G.hurtPlayer(b.dmg, b.prev); b.life = -1 } else if (G.world.ceiling && b.life < 3.8 && b.p.y < 0) b.life = -1 } else {
+      b.prev.copy(b.p); b.p.addScaledVector(b.v, dt); b.life -= dt; b.gone = (b.gone ?? 0) + b.v.length() * dt
+      if (b.show) continue
+      if (b.foe) { if (b.dmg && G.active && R.segDist2(S.p, b.prev, b.p) < 30) { G.hurtPlayer(b.dmg, b.prev); b.life = -1 } else if (G.world.ceiling && b.life < 3.8 && b.p.y < 0) b.life = -1; else if (!b.past && R.segDist2(S.p, b.prev, b.p) < 500) { b.past = true; audio.at('whiz', b.p) } } else {
         let hit = null, best = Infinity; for (const f of G.foes) { if (f.dead) continue; const c = center(f), r = f.r; if (R.segDist2(c, b.prev, b.p) < r * r) { const d = c.distanceToSquared(b.prev); if (d < best) { best = d; hit = f } } }
-        if (hit) { const c = center(hit); G.score = { ...G.score, hits: G.score.hits + 1 }; G.hurtFoe(hit, b.dmg, b.prev.clone().lerp(c, .5).add(T.copy(b.v).setLength(hit.r * -.35))); b.life = -1 } else if (b.life <= 0 && b.wall) fx.sparks(b.p, 5, '#ffb27a', 45)
+        if (hit) { const c = center(hit); if (!b.ally) G.score = { ...G.score, hits: G.score.hits + 1 }; G.hurtFoe(hit, b.ally ? Math.max(0, Math.min(b.dmg, hit.hp - hit.max * .4)) : b.dmg, b.prev.clone().lerp(c, .5).add(T.copy(b.v).setLength(hit.r * -.35)), b.ally); b.life = -1 } else if (b.life <= 0 && b.wall) fx.sparks(b.p, 5, '#ffb27a', 45)
       }
     }
     G.bolts = G.bolts.filter(b => b.life > 0)
@@ -146,7 +154,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
       m.t += dt; const tgt = m.foe ? S.p : m.target && !m.target.dead ? center(m.target) : null; const to = tgt && T.subVectors(tgt, m.p).clone(); if (to) { const q = lookQuat(to), a = m.q.angleTo(q); if (a > .001) m.q.slerp(q, Math.min(1, (m.foe ? .95 : PLAYER.missile.turn + m.t) * dt / a)) }
       if (!m.foe) m.speed = Math.min(620, m.speed + 260 * dt); m.p.addScaledVector(forward(m.q), m.speed * dt); fx.glow(m.p, m.foe ? 11 : 8, m.foe ? '#ff4a2a' : '#9adfff', 2); fx.spawn(KIND.smoke, m.p, { size: 3, grow: 3, life: .7, color: m.foe ? '#5a2a20' : '#6a7a86', alpha: .45 }); fx.spawn(KIND.glow, m.p, { size: 5, grow: .2, life: .22, color: m.foe ? '#ff6a2a' : '#7fd0ff' })
       const near = m.foe ? S.p.distanceTo(m.p) < 10 : G.foes.find(f => !f.dead && center(f).distanceTo(m.p) < f.r + 5), wall = !m.foe && !near && m.t > .1 && G.world.ray(m.p, forward(m.q), m.speed * dt + 2) < m.speed * dt
-      if (near || wall || m.t > (m.foe ? 7 : PLAYER.missile.life)) { m.dead = true; m.obj.removeFromParent(); fx.explode(m.p.clone(), m.foe ? 6 : 13, { color: m.foe ? '#ff7a2a' : '#6fb8ff' }); audio.play('boom', loud(m.p)); if (m.foe) { near && G.hurtPlayer(20, m.p) } else G.foes.forEach(f => { const d = center(f).distanceTo(m.p) - f.r; if (!f.dead && d < PLAYER.missile.splash) G.hurtFoe(f, PLAYER.missile.dmg * (f.def.boss ? .6 : 1) * (d < 6 ? 1 : .45), m.p.clone()) }) }
+      if (near || wall || m.t > (m.foe ? 7 : PLAYER.missile.life)) { m.dead = true; m.obj.removeFromParent(); fx.explode(m.p.clone(), m.foe ? 6 : 13, { color: m.foe ? '#ff7a2a' : '#6fb8ff' }); audio.at('boom', m.p, .9, 1.1); if (m.foe) { near && G.hurtPlayer(20, m.p) } else G.foes.forEach(f => { const d = center(f).distanceTo(m.p) - f.r; if (!f.dead && d < PLAYER.missile.splash) G.hurtFoe(f, PLAYER.missile.dmg * (f.def.boss ? .6 : 1) * (d < 6 ? 1 : .45), m.p.clone()) }) }
     }
     G.missiles = G.missiles.filter(m => !m.dead)
     for (const d of G.drops) { d.t += dt; d.obj.rotation.y += dt * 2; const to = T.subVectors(S.p, d.p), k = to.length(); if (k < 170) d.p.addScaledVector(to.normalize(), (230 - k) * 2.4 * dt + S.speed * dt * .8); fx.glow(d.p, 20 + Math.sin(d.t * 5) * 4, { pickup_hull: '#7dffa0', pickup_missile: '#ffb25c', pickup_emp: '#a98bff' }[d.kind], .9); if (k < 17) { d.dead = true; d.obj.removeFromParent(); G.vit = R.PICKUPS[d.kind](G.vit); audio.play('pickup'); G.banner({ pickup_hull: 'Hull repaired', pickup_missile: 'Six missiles', pickup_emp: 'EMP charge' }[d.kind]) } else if (d.t > 28) { d.dead = true; d.obj.removeFromParent() } }
@@ -181,12 +189,14 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     const f = forward(S.q), a = Math.atan2(f.x, -f.z), ca = Math.cos(a), sa = Math.sin(a)
     const flat = p => { const x = p.x - S.p.x, z = p.z - S.p.z; return { x: x * ca + z * sa, z: -x * sa + z * ca, y: p.y - S.p.y } }
     const hullLow = G.vit.hull < 30, inbound = G.missiles.some(k => k.foe && k.p.distanceTo(S.p) < 700)
-    return { xr: !!G.xr, chase: hud.group.parent !== rig, vit: G.vit, score: G.score, speed: S.speed, boosting: S.boosting, heading: a * 180 / Math.PI, objective: G.objective ?? '', tip: G.tip, coach: coach(), progress: m?.progress ?? '', stageBar: m?.bar ?? null, stageBarColor: m?.barColor, timer: m?.timer ?? null, clock: G.clock, target, lock: G.lock, onTarget: G.onTarget, jam: !!TIERS[G.tier].jam, marks, warning: G.warn || (inbound ? 'MISSILE INBOUND' : hullLow ? 'HULL CRITICAL' : ''), banner: G.ban, bannerT: G.banT, blips: [...near.map(({ f, c }) => ({ ...flat(c), c: isGoal.has(f) ? '#ffd24a' : '#ff6a4a', big: f.def.big })), ...goals.filter(g => !g.f).map(g => ({ ...flat(g.p), c: '#ffd24a', big: true }))] }
+    return { pop: G.pop, xr: !!G.xr, chase: hud.group.parent !== rig, vit: G.vit, score: G.score, speed: S.speed, boosting: S.boosting, heading: a * 180 / Math.PI, objective: G.objective ?? '', tip: G.tip, coach: coach(), progress: m?.progress ?? '', stageBar: m?.bar ?? null, stageBarColor: m?.barColor, timer: m?.timer ?? null, clock: G.clock, target, lock: G.lock, onTarget: G.onTarget, jam: !!TIERS[G.tier].jam, marks, warning: G.warn || (inbound ? 'MISSILE INBOUND' : hullLow ? 'HULL CRITICAL' : ''), banner: G.ban, bannerT: G.banT, blips: [...near.map(({ f, c }) => ({ ...flat(c), c: isGoal.has(f) ? '#ffd24a' : '#ff6a4a', big: f.def.big })), ...goals.filter(g => !g.f).map(g => ({ ...flat(g.p), c: '#ffd24a', big: true }))] }
   }
 
   // ⏱ One simulation step
-  const update = (dt, inp) => {
-    G.time += dt; G.banT -= dt; G.card = Math.max(0, (G.card ?? 0) - dt); G.arriving = Math.max(0, (G.arriving ?? 0) - dt); G.hurtT = Math.max(0, G.hurtT - dt * 2.2); tickTalk(dt); G.device = inp.device
+  const update = (real, inp) => {
+    // ⏸ A blink of slow motion on a kill, so it lands
+    const dt = G.hold > 0 ? real * .22 : real; G.hold = Math.max(0, (G.hold ?? 0) - real); if (G.pop) { G.pop.t -= real; if (G.pop.t <= 0) G.pop = null }
+    G.time += dt; G.dry = (G.dry ?? 0) + dt; G.banT -= dt; G.card = Math.max(0, (G.card ?? 0) - dt); G.arriving = Math.max(0, (G.arriving ?? 0) - dt); G.hurtT = Math.max(0, G.hurtT - dt * 2.2); tickTalk(dt); G.device = inp.device
     for (let i = timers.length - 1; i >= 0; i--) { timers[i].t -= dt; if (timers[i].t <= 0) { const [x] = timers.splice(i, 1); G.world && x.fn() } }
     if (G.active) {
       G.clock = Math.max(0, G.clock - dt); fly(dt, inp); aimTarget(dt, inp); inp.fire ? fire(dt) : (S.gun -= dt, aimDir(S.p)); inp.missile && launch(); inp.emp && pulse(); if (inp.view) { G.view = G.view === 'chase' ? 'cockpit' : 'chase'; G.did = { ...G.did, view: G.did.view + 1 }; on.view?.(G.view) }
@@ -194,10 +204,10 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
       streaks(); G.mission.update(dt); const why = G.mission.failed?.(); if (why && !G.god) die(why); else if (G.mission.done() && !G.gap) { G.gap = 1.6; if (G.stageIdx + 1 === TIERS[G.tier].stages.length) audio.play('win') } if (G.gap > 0) { G.gap -= dt; if (G.gap <= 0) { G.gap = 0; nextStage() } }
     } else if (!G.parked) { S.p.addScaledVector(S.v, dt * .4); S.v.multiplyScalar(Math.exp(-dt * .5)) }
     if (!G.world) return
-    for (const f of [...G.foes]) if (!f.dead) updateFoe(G, f, dt); G.foes = G.foes.filter(f => !f.dead); moveShots(dt); G.world.update(dt, S.p); G.score = R.scoreTick(G.score, dt)
+    for (const f of [...G.foes]) if (!f.dead) updateFoe(G, f, dt); G.foes = G.foes.filter(f => !f.dead); moveShots(dt); G.world.update(dt, S.p); G.active && G.world.war?.(dt, G); G.score = R.scoreTick(G.score, dt)
     const heat = R.clamp(.32 + fightHeat() + (G.mission?.boss ? .45 : 0) + (S.boosting ? .15 : 0)); audio.state.intensity = damp(audio.state.intensity, G.active ? heat : .12, .8, dt); if (G.vit.hull < 30 && G.active) audio.play('alarm')
-    if (body.visible) [-2.5, 2.5].forEach(x => fx.glow(V(x, 1, 5.4).applyQuaternion(body.quaternion).applyQuaternion(S.q).add(S.p), 3.4 + S.speed * .012, S.boosting ? '#ffb060' : '#5fc8ff', 1.8)); wash.intensity = body.visible ? 30 : 0
-    fx.drawBolts(G.bolts); fx.update(dt); frameCamera(dt); stage.update(S.p, dt)
+    if (body.visible) { const bq = S.q.clone().multiply(body.quaternion), back = V(0, 0, 1).applyQuaternion(bq); [-2.5, 2.5].forEach(x => { const p = V(x, 1, 5.3).applyQuaternion(bq).add(S.p), c = S.boosting ? '#ff9a4a' : '#4fb4ff'; fx.flame(p, back, 4.5 + S.speed * .035 + (S.boosting ? 11 : 0) + Math.sin(G.time * 47 + x) * .4, S.boosting ? 3.3 : 2.5, c, 1.5); fx.glow(p, 2.5, c, .8); if (S.boosting) fx.glow(p, 7, c, .35) }) } wash.intensity = body.visible ? 30 : 0; dust.update(S.p, S.v); stage.shade(body.visible ? 15 : 3.4); glass.update(stage.sunSky(), R.clamp((48 - G.vit.hull) / 40), G.hurtT); fx.setSun(stage.sunDir() ?? V(0, 1, 0), stage.sun.color, camera.matrixWorldInverse)
+    camera.getWorldPosition(W); audio.listen(W, forward(S.q), V(0, 1, 0).applyQuaternion(S.q)); fx.drawBolts(G.bolts); fx.update(dt); frameCamera(dt); G.rush = damp(G.rush ?? 0, S.boosting ? 1 : 0, 5, dt); stage.update(S.p, dt, { rush: Math.min(1.3, G.rush + G.cam.shake * .35) })
   }
   const fightHeat = () => Math.min(.6, G.foes.filter(f => !f.def.big && f.kind !== 'mine').length * .09)
   return Object.freeze({ G, load, loadSet, begin, update, snapshot, coach, clear, die, newRun: d => { G.diff = DIFFICULTY[d]; G.vit = R.newVitals(); G.score = R.newScore() }, rearm: () => { G.vit = { ...R.newVitals(), emp: 3 } }, TUNNEL })

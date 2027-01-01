@@ -2,7 +2,7 @@
 export const PILOT = `
 const S=G.ship,V=S.p.constructor,inv=S.q.clone().invert();if(!G.active)return IDLE;
 const c=f=>f.hit??(f.hitY?f.p.clone().setY(f.p.y+f.hitY):f.p),goals=G.mission?.goals?.()??[];
-let aim=null,shoot=false,boost=false,thr=.55;const t=G.target&&!G.target.dead?G.target:null;
+let aim=null,shoot=false,boost=false,thr=.55;const t=G.target&&!G.target.dead?G.target:(goals.length?null:G.foes.filter(f=>!f.dead&&f.def.speed).sort((a,b)=>a.p.distanceTo(S.p)-b.p.distanceTo(S.p))[0]??null);
 const type=G.mission&&G.world.axis&&S.p.z>-4180&&!G.freeBoost?'tunnel':'';
 if(type==='tunnel'){aim=G.world.axis({z:S.p.z-150}).clone();for(const b of G.world.blades){const d=S.p.z-b.z;if(d>0&&d<230){const c0=G.world.axis({z:b.z}),a=b.a+b.w*(d/S.speed)+1.047;let best=null,bd=9;for(const k of[0,2.094,4.189]){const q=new V(c0.x+Math.cos(a+k)*25,c0.y+Math.sin(a+k)*25,b.z);const e=q.distanceTo(S.p)+0;if(!best||e<bd){best=q;bd=e}}aim=best;break}}thr=.5;shoot=true}
 else if(G.freeBoost){aim=S.p.z<-4200?goals[0]?.p.clone():G.world.axis({z:S.p.z+150}).clone();boost=true}

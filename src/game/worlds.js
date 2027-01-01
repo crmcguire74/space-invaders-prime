@@ -46,12 +46,16 @@ const base = (root, { rocks = [], solids = [], bounds = { c: V(), r: 3000 }, upd
   return { root, rocks, near, bounds, collide, ray, cast, update: (dt, p) => { refresh(p, dt); update(dt, p) } }
 }
 
+// 🛰 A war going on in the distance: capital ships out of reach, trading fire with someone. Nothing here can hurt anyone
+const warfare = (G0, ships, home, { every = .5, out = '#ff5a2a', back = '#7fd8ff' } = {}) => { let t = 1, burst = null; return (dt, G) => { t -= dt; if (!burst && t < 0) { const s = pick(ships), fromUs = Math.random() < .45; burst = { a: fromUs ? home : s, b: fromUs ? s : home, n: 3 + Math.floor(rand(6)), us: fromUs }; t = rand(every, every * 3) } if (!burst || (burst.w = (burst.w ?? 0) - dt) > 0) return; burst.w = .12; const from = (burst.a.position ?? burst.a).clone().add(onSphere(60)), to = (burst.b.position ?? burst.b).clone().add(onSphere(90)); G.tracer(from, to, burst.us ? back : out); if (--burst.n <= 0) { const c = to.clone(); G.after(from.distanceTo(to) / 1500, () => { G0.spawn(KIND.glow, c, { size: 260, life: .35, color: '#ffb070', power: 2 }); G0.spawn(KIND.fire, c, { size: 90, grow: 2.2, life: 1.1, color: '#ff7a2a', power: 1.6 }) }); burst = null } } }
+
 // 🎆 Tier 1: Ringhold Station above Haven
 const station = ({ assets, fx }) => {
   const r = seeded(11), root = new THREE.Group(), st = place(assets, 'station', V(0, -30, -620), { s: 1.5 }); root.add(st)
   const junk = field(r, 60, q => V((q() - .5) * 2600, (q() - .5) * 1100, 200 - q() * 2400), q => 1 + q() * 2.2, p => p.distanceTo(st.position) > 380)
   root.add(scatter(assets, JUNK, junk)); let t = 0
-  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [st], bounds: { c: V(0, 0, -600), r: 2300 }, update: dt => {
+  const armada = [[-1900, 420, -4300, 5], [300, 900, -5200, 6], [2100, 260, -4000, 4.4]].map(([x, y, z, s]) => place(assets, 'bulwark', V(x, y, z), { s, rot: [0, Math.PI + x * .0002, 0] })); root.add(...armada); const war = warfare(fx, armada, st)
+  return { war, ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [st], bounds: { c: V(0, 0, -600), r: 2300 }, update: dt => {
     st.rotation.y += dt * .01; t -= dt
     if (t < 0) { t = rand(.7, 2); const p = V(rand(-900, 900), rand(-700, -320), rand(-1500, -500)), c = pick(['#ffd27a', '#7fe9ff', '#ff8ac0', '#a6ff9a']); fx.spawn(KIND.glow, p, { size: 130, life: .5, color: c, power: 1.4 }); for (let i = 0; i < 16; i++) fx.spawn(KIND.spark, p, { vel: onSphere(rand(45, 75)), size: 7, life: rand(.8, 1.5), color: c, power: 2, drag: .9 }) }
   } }), station: st }
@@ -79,15 +83,23 @@ export const ground = (x, z) => {
   const wall = smooth(w * .78, w + 105, d), terrace = Math.floor(wall * 4 + n * .8) / 4
   return n * 20 - 8 + (wall * .72 + terrace * .28) * (225 + 120 * noise(x / 300 + 9, z / 300)) + smooth(300, 1400, d) * 190 * n
 }
-const canyon = ({ assets, fx }) => {
+const canyon = ({ assets, fx, sun }) => {
+  // 🌞 Sunlight is traced once per terrain point, so the walls throw real shadows across the canyon floor
+  const lit = (x, y, z) => { let k = 1; for (let s = 14, i = 0; i < 9; i++, s *= 1.5) { const h = ground(x + sun.x * s, z + sun.z * s) - (y + sun.y * s); k = Math.min(k, 1 - smooth(-s * .05, s * .06, h)) } return k }
   const root = new THREE.Group(), us = [-3200, -2100, -1400, -950, -680, -500, -400]; for (let u = -330; u <= 330; u += assets.lite ? 15 : 9.5) us.push(u); us.push(400, 500, 680, 950, 1400, 2100, 3200)
-  const mat = assets.materials.rock.clone(); mat.vertexColors = true; mat.envMapIntensity = .45; mat.normalScale.set(1.5, 1.5)
+  const mat = assets.materials.rock.clone(); mat.vertexColors = true; mat.envMapIntensity = .4; mat.normalScale.set(.55, .55); mat.map = mat.map.clone(); mat.normalMap = mat.normalMap.clone(); [mat.map, mat.normalMap].forEach(t => { t.repeat.set(.42, .42); t.needsUpdate = true })
+  // 🪨 Layered sandstone, drawn per pixel: hard and soft bands, dark seams, dust on the ledges, and a fine grain up close
+  mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vUp=normal;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;varying vec3 vUp;float hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float nn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat wob=nn(vW*.018)*26.+nn(vW*.07)*6.,st=nn(vec3(0.,(vW.y+wob)*.16,0.)),fi=nn(vec3(0.,(vW.y+wob)*.85,3.)),flat_=smoothstep(.55,.9,vUp.y);
+diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*.62,.6);vec3 rock=mix(vec3(.62,.34,.24),vec3(1.5,1.18,.92),smoothstep(.25,.75,st));rock*=.72+.5*fi;rock*=1.-.5*smoothstep(.09,.0,abs(st-.5));rock*=.8+.4*nn(vW*.35);
+diffuseColor.rgb*=mix(rock,vec3(1.35,1.02,.78)*(.85+.3*nn(vW*.12)),flat_);`) }
   const lo = new THREE.Color('#7a3016'), hi = new THREE.Color('#e39a63'), dk = new THREE.Color('#4a1a10'), c = new THREE.Color(), L = 400, step = assets.lite ? 20 : 12.5, nz = L / step
   for (let k = 0; k < 20; k++) {
     const z0 = 1000 - k * L, pos = [], uv = [], col = [], idx = []
     for (let j = 0; j <= nz; j++) { const z = z0 - j * step; let arc = 0, px = null, py = 0
       us.forEach(u => { const x = pathX(z) + u, y = ground(x, z); if (px != null) arc += Math.hypot(x - px, y - py); px = x; py = y; pos.push(x, y, z); uv.push(arc / 30, z / 30)
-        const band = .5 + .5 * Math.sin(y * .11 + fbm(x / 90, z / 90, 2) * 5); c.copy(lo).lerp(hi, band * .55 + y / 800).lerp(dk, y < 14 ? .35 : 0); col.push(c.r, c.g, c.b) }) }
+        const band = .5 + .5 * Math.sin(y * .11 + fbm(x / 90, z / 90, 2) * 5); c.copy(lo).lerp(hi, band * .55 + y / 800).lerp(dk, y < 14 ? .35 : 0); const shade = .42 + .58 * lit(x, y + 2, z); c.multiplyScalar(shade); if (shade < .9) c.b *= 1 + (1 - shade) * .5; col.push(c.r, c.g, c.b) }) }
     for (let j = 0; j < nz; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1) }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); root.add(new THREE.Mesh(g, mat))
   }
@@ -118,7 +130,7 @@ const dreadnought = ({ assets, fx }) => {
   const w = base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [sov], bounds: { c: sov.position.clone(), r: 2700 }, update: (dt, p) => { t -= dt; if (t < 0) { t = rand(.25, .9); const a = p.clone().add(V(rand(-2200, 2200), rand(-500, 900), rand(-3000, -1600))); fx.spawn(KIND.glow, a, { size: rand(90, 260), life: .3, color: '#ff8a50', power: 1.6 }) } } })
   // 📍 Drop a point on the ship's top deck. x and z are in the model's own metres
   const deck = (x, z) => { const o = sov.localToWorld(V(x, 400, z)), h = w.cast(o, V(0, -1, 0), 1200); return h?.p ?? o.setY(sov.position.y) }
-  return { ...w, sov, deck }
+  return { ...w, sov, deck, war: warfare(fx, [sov], V(3200, 900, 2600), { every: .8, back: '#9fe0ff' }) }
 }
 
 // 👑 Tier 6: the Crown Gate with a live portal
@@ -164,4 +176,4 @@ const core = ({ assets, fx }) => {
 }
 const sky = () => base(new THREE.Group(), {})
 export const WORLDS = Object.freeze({ sky, station, belt, canyon, wrecks, dreadnought, gate, core })
-export const EXTRA_MODELS = Object.freeze({ sky: [], station: JUNK, belt: ROCKS, canyon: ROCKS, wrecks: JUNK, dreadnought: JUNK, gate: JUNK, core: [] })
+export const EXTRA_MODELS = Object.freeze({ sky: [], station: ['bulwark', ...JUNK], belt: ROCKS, canyon: ROCKS, wrecks: JUNK, dreadnought: JUNK, gate: JUNK, core: [] })
