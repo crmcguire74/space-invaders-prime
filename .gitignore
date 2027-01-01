@@ -6,3 +6,6 @@ __pycache__/
 *.log
 .env*
 .claude/
+
+# Screenshots from the playtest tools
+/*.png
