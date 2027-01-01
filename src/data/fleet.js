@@ -2,6 +2,7 @@
 const f = Object.freeze
 export const FLEET = f({
   hornet:     f({ name: 'Hornet', model: 'hornet', ai: 'fighter', hp: 22, speed: 105, turn: 1.5, r: 7, fire: 1.9, burst: 1, dmg: 5, range: 620, score: 100 }),
+  drone:      f({ name: 'Practice drone', model: 'hornet', ai: 'drill', hp: 27, speed: 60, turn: 1.2, r: 8, dmg: 0, range: 0, score: 25 }),
   talon:      f({ name: 'Talon', model: 'talon', ai: 'fighter', hp: 45, speed: 155, turn: 1.25, r: 10, fire: 1.5, burst: 2, dmg: 6, range: 720, score: 200 }),
   marauder:   f({ name: 'Marauder', model: 'marauder', ai: 'fighter', hp: 85, speed: 130, turn: 1.0, r: 13, fire: 1.7, burst: 3, dmg: 8, range: 760, score: 350 }),
   sickle:     f({ name: 'Sickle', model: 'sickle', ai: 'fighter', hp: 38, speed: 185, turn: 1.8, r: 9, fire: 1.3, burst: 2, dmg: 6, range: 600, score: 250 }),

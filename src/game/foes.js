@@ -1,12 +1,13 @@
 // 👾 Enemy behaviour. Each AI is a small function (G, foe, dt) picked by name from the fleet data
 import * as THREE from 'three'
 import { FLEET } from '../data/fleet.js'
+import { MARROW_BEATS } from '../data/tiers.js'
 import { V, rand, pick, onSphere, lookQuat, forward } from '../core/math.js'
 import { leadTime, clamp } from '../core/rules.js'
 import { KIND } from '../engine/fx.js'
 import { ground, TUNNEL } from './worlds.js'
 
-const SMALL = new Set(['hornet', 'talon', 'marauder', 'sickle', 'wraith', 'watcher'])
+const SMALL = new Set(['drone', 'hornet', 'talon', 'marauder', 'sickle', 'wraith', 'watcher'])
 export const createFoe = (G, kind, p, opts = {}) => {
   const def = FLEET[kind], scale = opts.scale ?? def.scale ?? (SMALL.has(kind) ? 1.6 : 1), obj = def.model ? G.assets.make(def.model) : new THREE.Group()
   obj.scale.setScalar(scale); obj.position.copy(p); if (opts.q) obj.quaternion.copy(opts.q)
@@ -84,8 +85,8 @@ const AI = {
   },
   // 💀 Marrow flies like a person: jinks when shot, drops mines, calls help
   ace: (G, f, dt) => {
-    const k = f.hp / f.max; if (f.phase === 0 && k < .66) { f.phase = 1; G.say([{ who: 'MARROW', text: 'It is showing me your next move. Do something stupid. Now.' }]); for (let i = 0; i < 5; i++) createFoe(G, 'mine', f.p.clone().add(onSphere(rand(40, 110)))) }
-    if (f.phase === 1 && k < .33) { f.phase = 2; G.say([{ who: 'MARROW', text: 'I can feel my left hand again. Keep shooting, Rook.' }]); G.spawnAhead('sickle', 2) }
+    const k = f.hp / f.max; if (f.phase === 0 && k < .66) { f.phase = 1; G.say(MARROW_BEATS.fight); for (let i = 0; i < 5; i++) createFoe(G, 'mine', f.p.clone().add(onSphere(rand(40, 110)))) }
+    if (f.phase === 1 && k < .33) { f.phase = 2; G.say(MARROW_BEATS.hand); G.spawnAhead('sickle', 2) }
     f.jink = Math.max(0, (f.jink ?? 0) - dt); if (f.flash > 0 && f.jink <= 0 && Math.random() < .25) { f.jink = 1.1; f.side = onSphere(1) }
     if (f.jink > .5) { f.p.addScaledVector(f.side, 95 * dt); f.obj.rotateZ(dt * 7) } AI.fighter(G, f, dt); G.fx.spawn(KIND.glow, V(0, 0, f.r).applyQuaternion(f.q).add(f.p), { size: 13, grow: .2, life: .7, color: '#ff3a1a', power: 1.2 })
   },
@@ -103,6 +104,8 @@ const AI = {
     f.gun = (f.gun ?? 2) - dt; if (f.phase === 0 && f.gun < 0) { f.gun = 1.5; const from = f.p.clone().add(to.clone().normalize().multiplyScalar(135)); for (let i = -2; i < 3; i++) G.foeBolt(from.clone(), aimAt(G, from, 360, .01).applyAxisAngle(V(0, 1, 0), i * .05), 360, 9, '#ff5a2a', 2.4) }
     f.wave = (f.wave ?? 9) - dt; if (f.phase < 2 && f.wave < 0) { f.wave = 24; if (G.foes.filter(x => x.def.ai === 'fighter' || x.def.ai === 'charger').length < 5) G.spawnAhead(pick(['hornet', 'watcher', 'talon']), 3) }
   },
+  // 🎓 Practice drones idle in front of the player and come back around if they are lost
+  drill: (G, f, dt) => { const s = G.ship, to = V().subVectors(f.p, s.p), d = to.length(); f.t += dt; f.lost = d > 900 || forward(s.q).dot(to.divideScalar(d || 1)) < -.2 ? (f.lost ?? 0) + dt : 0; if (f.lost > 3) { f.lost = 0; f.p.copy(V(f.slot ?? 0, 10, -340).applyQuaternion(s.q).add(s.p)); G.fx.spawn(KIND.ring, f.p, { size: 12, grow: 6, life: .6, color: '#8fd8ff' }) } f.goal.copy(f.p).sub(s.p).setLength(d < 260 ? 60 : 30).add(f.p); turn(f, V().subVectors(f.goal, f.p).add(V(Math.sin(f.t) * 14, Math.cos(f.t * 1.3) * 8, 0)), 1.2, dt); fly(f, d < 260 ? 85 : d > 480 ? 15 : 45, dt) },
   // 🕳 In the tunnel, drones fly backwards ahead of the player
   tunneler: (G, f, dt) => { const s = G.ship; f.t += dt; const z = clamp(s.p.z - 210 - 40 * Math.sin(f.t * .6), -TUNNEL - 400, 300), c = G.world.axis({ z: f.p.z }); f.p.z += (z - f.p.z) * Math.min(1, dt * 1.6); f.p.x += (c.x + Math.cos(f.t * 1.1 + f.slot * 2.1) * 20 - f.p.x) * dt * 2.4; f.p.y += (c.y + Math.sin(f.t * 1.4 + f.slot * 2.1) * 16 - f.p.y) * dt * 2.4; f.v.copy(s.v); turn(f, V().subVectors(s.p, f.p), 4, dt); thrust(G, f, '#ff6a30'); volley(G, f, dt, { speed: 300, err: .05 }) },
 }

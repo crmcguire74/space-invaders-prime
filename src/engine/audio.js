@@ -1,5 +1,8 @@
-// 🔊 Every sound is synthesised in the browser: effects, engine, adaptive music and optional radio voices
+// 🔊 Every sound is synthesised in the browser: effects, engine, and adaptive music. Radio voices are recorded
 import { rand, pick } from '../core/math.js'
+import VOICES from '../data/voices.json'
+
+const BASE = import.meta.env.BASE_URL + 'assets/voices/'
 
 export const createAudio = () => {
   const s = { ctx: null, on: true, music: .55, sfx: .8, voice: true, intensity: 0, song: null, step: 0, next: 0, last: {} }
@@ -7,12 +10,12 @@ export const createAudio = () => {
     if (s.ctx) { s.ctx.state === 'suspended' && s.ctx.resume(); return }
     const c = s.ctx = new (window.AudioContext || window.webkitAudioContext)()
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(c.destination)
-    s.master = gainNode(1, comp); s.fx = gainNode(s.sfx, s.master); s.mus = gainNode(s.music, s.master)
+    s.master = gainNode(1, comp); s.fxD = gainNode(1, s.master); s.musD = gainNode(1, s.master); s.fx = gainNode(s.sfx, s.fxD); s.mus = gainNode(s.music, s.musD); s.vox = gainNode(1.15, s.master)
     const len = c.sampleRate * 2, b = s.noise = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
     // 🏛 Small generated reverb for the music
     const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 2.6 }
     s.rev = c.createConvolver(); s.rev.buffer = ir; s.rev.connect(gainNode(.35, s.mus))
-    startEngine()
+    startEngine(); s.want?.forEach(l => clip(l.text))
   }
   const gainNode = (v, to) => { const g = s.ctx.createGain(); g.gain.value = v; g.connect(to); return g }
   const env = (peak, a, d, t, to) => { const g = s.ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); g.connect(to); return g }
@@ -86,15 +89,20 @@ export const createAudio = () => {
     }
   }
 
-  // 📻 Radio voices use only voices installed on this device, so no text leaves the browser
-  const VOICES = { ECHO: [1.12, 1.02, /samantha|victoria|zira|female|karen/i], VOSS: [.9, 1.05, /moira|tessa|fiona|karen|hazel/i], MARROW: [.62, .92, /daniel|alex|fred|david|male/i], 'THE PRIME': [.1, .78, /zarvox|fred|daniel|david/i] }
+  // 📻 Recorded voices. Clips load per tier, and music and effects dip while someone speaks
+  const clips = new Map(), live = { src: null, until: 0 }
+  const clip = text => { const c = VOICES[text]; if (!c || !s.ctx) return null; if (!clips.has(text)) clips.set(text, fetch(BASE + c[0]).then(r => r.arrayBuffer()).then(b => s.ctx.decodeAudioData(b)).catch(() => { clips.delete(text); return null })); return clips.get(text) }
+  const preload = lines => { s.want = lines; if (s.ctx) lines.forEach(l => clip(l.text)) }
+  const duck = down => { if (!s.ctx) return; const t = s.ctx.currentTime; s.musD.gain.setTargetAtTime(down ? .42 : 1, t, .12); s.fxD.gain.setTargetAtTime(down ? .68 : 1, t, .12) }
+  const hush = () => { live.id = null; if (live.src) { try { live.src.stop() } catch { /* already finished */ } live.src = null } duck(false) }
+  // Returns how long the line lasts in seconds, so subtitles stay up exactly as long as the voice
   const speak = (who, text) => {
-    play('radio'); if (!s.voice || !s.on || !s.ctx || !window.speechSynthesis) return
-    const all = speechSynthesis.getVoices().filter(v => v.localService && v.lang.startsWith('en')); if (!all.length) return
-    const [pitch, rate, want] = VOICES[who] ?? [1, 1, /./], u = new SpeechSynthesisUtterance(text)
-    u.voice = all.find(v => want.test(v.name)) ?? all[0]; u.pitch = pitch; u.rate = rate * 1.06; u.volume = .9; speechSynthesis.cancel(); speechSynthesis.speak(u)
+    const c = VOICES[text], read = 1.7 + text.length * .05; if (!s.voice || !s.on || !s.ctx || !c) { play('radio'); return read }
+    hush(); const id = live.id = Symbol(text); if (who !== 'ECHO') play('radio')
+    clip(text)?.then(b => { if (!b || live.id !== id) return; const n = s.ctx.createBufferSource(); n.buffer = b; n.connect(s.vox); n.onended = () => { if (live.id === id) { live.src = null; duck(false) } }; live.src = n; duck(true); n.start() })
+    return c[1] + .25
   }
-  const hush = () => window.speechSynthesis?.cancel()
+  s.talking = () => !!live.src
   const set = o => { Object.assign(s, o); if (s.ctx) { s.fx.gain.value = s.sfx; s.mus.gain.value = s.music; s.master.gain.value = s.on ? 1 : 0 } if (!s.voice) hush() }
-  return Object.freeze({ init, play, engine, setSong, tickMusic, speak, hush, set, state: s })
+  return Object.freeze({ init, play, engine, setSong, tickMusic, speak, preload, hush, set, state: s })
 }

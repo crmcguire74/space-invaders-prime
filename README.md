@@ -2,7 +2,7 @@
 
 Modern VR Space Battle
 
-A first-person 3D space shooter for the browser, with optional VR through WebXR. Seven tiers, one 47-minute countdown. The story is in [story/STORY.md](story/STORY.md).
+A 3D space shooter for the browser, in first or third person, with optional VR through WebXR. Seven tiers, one 47-minute countdown. The story is in [story/STORY.md](story/STORY.md).
 
 ## ▶️ Run it
 
@@ -34,10 +34,14 @@ Browsers only offer VR on `localhost` or HTTPS.
 | Throttle | W and S | Right stick, up and down | Left stick, up and down |
 | Roll | A and D | Right stick, sideways | Left stick, sideways |
 | Next target | T | B | B |
-| Cockpit or chase view | C | View | Cockpit only |
+| First or third person | C | View | First person only |
+| Key hints | H | | |
+| Skip flight training | Enter | | Pause menu |
 | Pause | Esc | Menu | X |
 
 Phones and tablets get on-screen controls.
+
+The first launch starts with a one-minute flight training that teaches each control and waits for you to do it. Replay or skip it from the tier 1 briefing, or under Settings. Each briefing lists the mission goals, and lets you choose first or third person.
 
 ## 🗂 What is where
 
@@ -52,17 +56,24 @@ Phones and tablets get on-screen controls.
 | `assets/source` | One Blender file with every model and planet |
 | `assets/planets` | Six textured planets as GLB |
 | `assets/renders` | Model and panorama sheets |
-| `tools` | Scripts that build the models and panoramas, and the playtest bot |
+| `public/assets/voices` | One clip per spoken line, recorded with ElevenLabs |
+| `assets/source/voices` | The original voice takes |
+| `tools` | Scripts that build the models, panoramas and voice clips, and the playtest bot |
 
 The simulation and particle pools change objects in place, because copying thousands of them each frame would cost frame rate. Everything else is immutable.
+
+## 🎙 Changing a line
+
+Dialogue lives in `src/data/tiers.js`, `training.js` and `barks.js`. A line without a recording still shows as a subtitle. To add a recording, put the new take in `assets/source/voices`, list it in `tools/audio/voices.mjs`, and run `node tools/audio/voices.mjs` (needs ffmpeg).
 
 ## 🧪 Checks
 
 ```bash
 npm test
 node tools/playtest/flow.mjs /tmp
+node tools/playtest/train.mjs /tmp
 node tools/playtest/vr.mjs /tmp
-node tools/playtest/play.mjs 0:0 3:1
+node tools/playtest/play.mjs 0:1 3:1
 node tools/playtest/perf.mjs
 ```
 

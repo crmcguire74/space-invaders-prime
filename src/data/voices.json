@@ -1,0 +1,318 @@
+{
+ "Peregrine, you are the only bird I have off the deck. Run your checks, and make it quick.": [
+  "voss-peregrine-you-are-the-only.mp3",
+  4.97
+ ],
+ "Hello, Rook. I am ECHO. I have four seconds of flight experience. Let us improve on that.": [
+  "echo-hello-rook-i-am-echo.mp3",
+  6.75
+ ],
+ "Peregrine. I cannot stop my hands. Do not let me win.": [
+  "marrow-peregrine-i-cannot-stop-my.mp3",
+  4.92
+ ],
+ "Small light. You brought it back to me.": [
+  "prime-small-light-you-brought-it.mp3",
+  4.45
+ ],
+ "It let go. Ten seconds, maybe less. Blockade codes, sending now.": [
+  "marrow-it-let-go-ten-seconds.mp3",
+  5.12
+ ],
+ "Tell Imani I held the line.": [
+  "marrow-tell-imani-i-held-the.mp3",
+  2.01
+ ],
+ "It is showing me your next move. Do something stupid. Now.": [
+  "marrow-it-is-showing-me-your.mp3",
+  4
+ ],
+ "I can feel my left hand again. Keep shooting, Rook.": [
+  "marrow-i-can-feel-my-left.mp3",
+  2.94
+ ],
+ "Small light. It was never yours. Bring it home.": [
+  "prime-small-light-it-was-never.mp3",
+  5.69
+ ],
+ "You are carrying my conscience in a toy. Give it back.": [
+  "prime-you-are-carrying-my-conscience.mp3",
+  4.6
+ ],
+ "I remember every star I ever put out. Yours will not take long.": [
+  "prime-i-remember-every-star-i.mp3",
+  5.69
+ ],
+ "Twenty-two years ago the Invaders came to Haven. Then their command mind, the Prime, went silent, and the whole armada died in space.": [
+  "voss-twentytwo-years-ago-the-invaders.mp3",
+  9.24
+ ],
+ "We called it victory. Tonight the Prime woke up.": [
+  "voss-we-called-it-victory-tonight.mp3",
+  3.35
+ ],
+ "In forty-seven minutes its Crown Gate opens over forty million people. The fleet is too far out. You are not.": [
+  "voss-in-fortyseven-minutes-its-crown.mp3",
+  7.32
+ ],
+ "Hornets inbound, Rook. Your job is simple. Shoot down every drone before they break the station.": [
+  "voss-hornets-inbound-rook-your-job.mp3",
+  5.23
+ ],
+ "Guns are at sixty percent. Talons inbound, flying in pairs.": [
+  "voss-guns-are-at-sixty-percent.mp3",
+  3.68
+ ],
+ "Station guns are up. That was good flying.": [
+  "voss-station-guns-are-up-that.mp3",
+  2.54
+ ],
+ "Window is closing, Rook. Do not stop for anything.": [
+  "voss-window-is-closing-rook-do.mp3",
+  2.9
+ ],
+ "Every ship we lost in there. That thing is why. Shoot the segments, then the head.": [
+  "voss-every-ship-we-lost-in.mp3",
+  5.38
+ ],
+ "Dane died at Ringfall. I watched him go.": [
+  "voss-dane-died-at-ringfall-i.mp3",
+  2.79
+ ],
+ "Three pylons. Follow the canyon and it will take you past every one.": [
+  "voss-three-pylons-follow-the-canyon.mp3",
+  3.5
+ ],
+ "Those wrecks are ours. I knew people on every one of them.": [
+  "voss-those-wrecks-are-ours-i.mp3",
+  3.43
+ ],
+ "I know that turn. I taught with the man who invented it. Dane?": [
+  "voss-i-know-that-turn-i.mp3",
+  3.58
+ ],
+ "He did. Keep flying, Rook.": [
+  "voss-he-did-keep-flying-rook.mp3",
+  1.94
+ ],
+ "Codes worked. They think you are one of theirs. That will last about four more seconds.": [
+  "voss-codes-worked-they-think-you.mp3",
+  4.49
+ ],
+ "Shields are down! Go for the tower!": [
+  "voss-shields-are-down-go-for.mp3",
+  2
+ ],
+ "Then I am very glad you did. The road is open.": [
+  "voss-then-i-am-very-glad.mp3",
+  2.96
+ ],
+ "I can see the gate from here, Rook. All of Haven can.": [
+  "voss-i-can-see-the-gate.mp3",
+  3.27
+ ],
+ "Rook, that is a one-way trip.": [
+  "voss-rook-that-is-a-oneway.mp3",
+  1.94
+ ],
+ "Rook, the whole world is coming apart! Full burn, get out of there!": [
+  "voss-rook-the-whole-world-is.mp3",
+  3.88
+ ],
+ "ECHO, no.": [
+  "voss-echo-no.mp3",
+  1.25
+ ],
+ "Good kill!": [
+  "voss-good-kill.mp3",
+  1
+ ],
+ "That is how we do it!": [
+  "voss-that-is-how-we-do.mp3",
+  1.22
+ ],
+ "Somebody is showing off out there. Keep doing it.": [
+  "voss-somebody-is-showing-off-out.mp3",
+  2.74
+ ],
+ "Ringhold is at half strength. Get those drones off us!": [
+  "voss-ringhold-is-at-half-strength.mp3",
+  3.05
+ ],
+ "Peregrine? Peregrine, respond!": [
+  "voss-peregrine-peregrine-respond.mp3",
+  2.06
+ ],
+ "Three waves. If the station falls, we lose. Stay close to it.": [
+  "echo-three-waves-if-the-station.mp3",
+  4.78
+ ],
+ "Lock on and use a missile. I have been looking forward to the missiles.": [
+  "echo-lock-on-and-use-a.mp3",
+  4.39
+ ],
+ "Commander, the swarm was a screen. I hear something behind it. It is not a transmission, Rook. It is a countdown.": [
+  "echo-commander-the-swarm-was-a.mp3",
+  7.22
+ ],
+ "Nav gates are lit. Each one you hit buys us time. Use the boost.": [
+  "echo-nav-gates-are-lit-each.mp3",
+  4.4
+ ],
+ "The rubble is moving. Rook, that is not rubble.": [
+  "echo-the-rubble-is-moving-rook.mp3",
+  3.64
+ ],
+ "There is a flight recorder in the wreckage. It belongs to Captain Dane Marrow.": [
+  "echo-there-is-a-flight-recorder.mp3",
+  4.25
+ ],
+ "The cockpit was empty, Commander.": [
+  "echo-the-cockpit-was-empty-commander.mp3",
+  1.82
+ ],
+ "Keep below the canyon rim. Above it, the flak will find us.": [
+  "echo-keep-below-the-canyon-rim.mp3",
+  3.66
+ ],
+ "Relay is down. The gate has lost a third of its power.": [
+  "echo-relay-is-down-the-gate.mp3",
+  3.32
+ ],
+ "Rook. It was not talking to you.": [
+  "echo-rook-it-was-not-talking.mp3",
+  2.38
+ ],
+ "Sensors are jammed. I am sorry, Rook. I am as blind as you are.": [
+  "echo-sensors-are-jammed-i-am.mp3",
+  4.02
+ ],
+ "One contact. It is flying Academy patterns. Haven Academy patterns.": [
+  "echo-one-contact-it-is-flying.mp3",
+  4.54
+ ],
+ "Three. Two. They know.": [
+  "echo-three-two-they-know.mp3",
+  2.71
+ ],
+ "The Sovereign. Six hundred metres of bad intentions. Its shields run on four generators, along the upper deck.": [
+  "echo-the-sovereign-six-hundred-metres.mp3",
+  7.02
+ ],
+ "Rook, I have been remembering things. The Prime did not go silent in the war. Part of it refused to fire on the evacuation ships.": [
+  "echo-rook-i-have-been-remembering.mp3",
+  8.41
+ ],
+ "That part left. I was not built from its core, Rook. I am what walked away.": [
+  "echo-that-part-left-i-was.mp3",
+  5.32
+ ],
+ "I would like to decline.": [
+  "echo-i-would-like-to-decline.mp3",
+  1.6
+ ],
+ "It is collapsing. If we leave, the Prime rebuilds it. If we go through, it ends tonight.": [
+  "echo-it-is-collapsing-if-we.mp3",
+  5.9
+ ],
+ "The Commander is correct. Shall we?": [
+  "echo-the-commander-is-correct-shall.mp3",
+  2.28
+ ],
+ "The gate is shut. The armada is stranded on the far side of it.": [
+  "echo-the-gate-is-shut-the.mp3",
+  3.83
+ ],
+ "So are we. So is the Prime.": [
+  "echo-so-are-we-so-is.mp3",
+  2.47
+ ],
+ "I know this place. Left at the reactor. That was a joke. There is only forward.": [
+  "echo-i-know-this-place-left.mp3",
+  5.64
+ ],
+ "There it is. Four armour quarters. Crack them, and the eye is open to us.": [
+  "echo-there-it-is-four-armour.mp3",
+  4.99
+ ],
+ "The eye opens when it fires. Hit it then.": [
+  "echo-the-eye-opens-when-it.mp3",
+  2.76
+ ],
+ "It is sealing the eye. Rook, it wants me back. So I am going to let it have me.": [
+  "echo-it-is-sealing-the-eye.mp3",
+  6.15
+ ],
+ "You asked what I used to be. I would rather be what I was with you. Fire, Rook.": [
+  "echo-you-asked-what-i-used.mp3",
+  5.58
+ ],
+ "First, steering. Bring your sights onto the gold marker.": [
+  "echo-first-steering-bring-your-sights.mp3",
+  3.52
+ ],
+ "Good. Now hold the boost. It will get you out of trouble, or into it.": [
+  "echo-good-now-hold-the-boost.mp3",
+  4.43
+ ],
+ "Practice drones ahead. Hold the trigger until they stop being drones.": [
+  "echo-practice-drones-ahead-hold-the.mp3",
+  4.09
+ ],
+ "Keep this one in your sights until the lock tone. Then fire a missile.": [
+  "echo-keep-this-one-in-your.mp3",
+  4.08
+ ],
+ "Now the pulse. It wipes out every shot near us. Try it once.": [
+  "echo-now-the-pulse-it-wipes.mp3",
+  4.14
+ ],
+ "You can fly from the cockpit, or from behind the ship. Switch whenever you like.": [
+  "echo-you-can-fly-from-the.mp3",
+  4.27
+ ],
+ "Checks complete. You are now slightly more qualified than I am.": [
+  "echo-checks-complete-you-are-now.mp3",
+  3.83
+ ],
+ "Wave clear. More on the way.": [
+  "echo-wave-clear-more-on-the.mp3",
+  1.79
+ ],
+ "That is the last of them. For about ten seconds.": [
+  "echo-that-is-the-last-of.mp3",
+  3.01
+ ],
+ "Nicely done, Rook.": [
+  "echo-nicely-done-rook.mp3",
+  1.55
+ ],
+ "Another one down.": [
+  "echo-another-one-down.mp3",
+  1.19
+ ],
+ "You are enjoying this. So am I.": [
+  "echo-you-are-enjoying-this-so.mp3",
+  2.46
+ ],
+ "Hull is critical. Break off and let the shields recover.": [
+  "echo-hull-is-critical-break-off.mp3",
+  3.29
+ ],
+ "Rook, I would prefer not to explode.": [
+  "echo-rook-i-would-prefer-not.mp3",
+  2.75
+ ],
+ "Missile inbound. Break hard, or use the pulse.": [
+  "echo-missile-inbound-break-hard-or.mp3",
+  3.08
+ ],
+ "We are leaving the fight. Turn back, Rook.": [
+  "echo-we-are-leaving-the-fight.mp3",
+  2.29
+ ],
+ "Rook. You are eleven degrees off the runway.": [
+  "echo-rook-you-are-eleven-degrees.mp3",
+  2.95
+ ]
+}

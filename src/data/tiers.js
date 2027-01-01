@@ -18,10 +18,12 @@ export const TIERS = Object.freeze([
       planets: [{ map: 'haven', r: 6600, at: [-800, -7600, -4600], tilt: .5, air: '#4aa3ff', glow: 1.2 }, { map: 'shard', r: 420, at: [-5200, 3000, -6000], tilt: .2, glow: 2 }] },
     setup: 'station', start: [0, 40, 900], models: ['station', 'hornet', 'talon'],
     stages: [
-      { type: 'waves', objective: 'Protect Ringhold Station', protect: true,
-        say: say([V, 'Peregrine, you are the only bird I have off the deck. Stay close to the station.'], [E, 'Hello, Rook. I am ECHO. I have four seconds of flight experience. Let us improve on that.']),
+      { type: 'training', objective: 'Flight training', tip: 'Follow each step. Nothing can hurt you yet.',
+        say: say([V, 'Peregrine, you are the only bird I have off the deck. Run your checks, and make it quick.'], [E, 'Hello, Rook. I am ECHO. I have four seconds of flight experience. Let us improve on that.']) },
+      { type: 'waves', objective: 'Protect Ringhold Station', protect: true, tip: 'Shoot down 3 waves of drones. You lose if the station reaches 0%.',
+        say: say([V, 'Hornets inbound, Rook. Your job is simple. Shoot down every drone before they break the station.'], [E, 'Three waves. If the station falls, we lose. Stay close to it.']),
         waves: [[['hornet', 4]], [['hornet', 6]], [['talon', 2], ['hornet', 4]]] },
-      { type: 'waves', objective: 'Break the second wave', protect: true,
+      { type: 'waves', objective: 'Break the second wave', protect: true, tip: 'Shoot down 2 waves of Talons. Keep the station alive.',
         say: say([V, 'Guns are at sixty percent. Talons inbound, flying in pairs.'], [E, 'Lock on and use a missile. I have been looking forward to the missiles.']),
         waves: [[['talon', 4]], [['talon', 3], ['hornet', 6]]] },
     ],
@@ -34,10 +36,10 @@ export const TIERS = Object.freeze([
       planets: [{ map: 'shard', r: 2600, at: [4200, -900, -7600], tilt: .6, glow: 3 }] },
     setup: 'belt', start: [0, 0, 300], models: ['navgate', 'watcher', 'sickle', 'devourer_head', 'devourer_body'],
     stages: [
-      { type: 'gates', objective: 'Fly the nav gates', time: 42, bonus: 5,
+      { type: 'gates', objective: 'Fly the nav gates', time: 42, bonus: 5, tip: 'Fly through 13 blue gates. Each one adds 5 seconds.',
         say: say([E, 'Nav gates are lit. Each one you hit buys us time. Use the boost.'], [V, 'Window is closing, Rook. Do not stop for anything.']),
         waves: { 4: [['watcher', 3]], 9: [['sickle', 3]] } },
-      { type: 'boss', objective: 'Destroy the Devourer', kind: 'devourer',
+      { type: 'boss', objective: 'Destroy the Devourer', kind: 'devourer', tip: 'Shoot the glowing segments, then the head.',
         say: say([E, 'The rubble is moving. Rook, that is not rubble.'], [V, 'Every ship we lost in there. That thing is why. Shoot the segments, then the head.']) },
     ],
     outro: say([E, 'There is a flight recorder in the wreckage. It belongs to Captain Dane Marrow.'], [V, 'Dane died at Ringfall. I watched him go.'], [E, 'The cockpit was empty, Commander.']),
@@ -48,7 +50,7 @@ export const TIERS = Object.freeze([
     env: { pano: 'kharos_surface', sun: { dir: [-.35, .28, -1], color: '#ffb27a', power: 3.4 }, ambient: ['#e08a5c', '#4a1c10', .9], fog: ['#b0532a', .00042], planets: [] },
     setup: 'canyon', start: [0, 90, 350], models: ['pylon', 'flak', 'skitter', 'wraith'],
     stages: [
-      { type: 'canyon', objective: 'Destroy the relay pylons', targets: 3,
+      { type: 'canyon', objective: 'Destroy the relay pylons', targets: 3, tip: 'Stay low in the canyon and destroy 3 gold pylons.',
         say: say([E, 'Keep below the canyon rim. Above it, the flak will find us.'], [V, 'Three pylons. Follow the canyon and it will take you past every one.']),
         waves: { 1: [['wraith', 2]], 2: [['wraith', 3]] } },
     ],
@@ -61,10 +63,10 @@ export const TIERS = Object.freeze([
       planets: [{ map: 'giant', r: 2300, at: [-5600, 1500, -7000], tilt: .35, air: '#c08cff' }] },
     setup: 'wrecks', start: [0, 0, 700], jam: true, models: ['wreck', 'mine', 'sickle', 'marauder', 'reaper'],
     stages: [
-      { type: 'waves', objective: 'Survive the ambush',
+      { type: 'waves', objective: 'Survive the ambush', tip: 'Shoot down 3 waves. Radar is out, so look for them.',
         say: say([E, 'Sensors are jammed. I am sorry, Rook. I am as blind as you are.'], [V, 'Those wrecks are ours. I knew people on every one of them.']),
         waves: [[['sickle', 4]], [['marauder', 2], ['sickle', 3]], [['marauder', 3]]] },
-      { type: 'boss', objective: 'Defeat the Reaper', kind: 'reaper',
+      { type: 'boss', objective: 'Defeat the Reaper', kind: 'reaper', tip: 'Dodge its missiles and keep firing.',
         say: say([E, 'One contact. It is flying Academy patterns. Haven Academy patterns.'], [V, 'I know that turn. I taught with the man who invented it. Dane?'], [M, 'Peregrine. I cannot stop my hands. Do not let me win.']) },
     ],
     outro: say([M, 'It let go. Ten seconds, maybe less. Blockade codes, sending now.'], [M, 'Tell Imani I held the line.'], [V, 'He did. Keep flying, Rook.']),
@@ -76,12 +78,12 @@ export const TIERS = Object.freeze([
       planets: [{ map: 'ironmoon', r: 2500, at: [5200, -2300, -6800], tilt: .4, air: '#ff4a2a', glow: 2.2 }] },
     setup: 'dreadnought', start: [0, 60, 1000], models: ['sovereign', 'generator', 'flak', 'talon', 'hammerhead', 'ripsaw', 'bulwark'],
     stages: [
-      { type: 'waves', objective: 'Break the picket line',
+      { type: 'waves', objective: 'Break the picket line', tip: 'Shoot down 2 waves of heavy fighters.',
         say: say([V, 'Codes worked. They think you are one of theirs. That will last about four more seconds.'], [E, 'Three. Two. They know.']),
         waves: [[['hammerhead', 1], ['talon', 3]], [['ripsaw', 2]]] },
-      { type: 'targets', objective: 'Destroy the shield generators', kind: 'generator', escort: [['talon', 3]], every: 24,
+      { type: 'targets', objective: 'Destroy the shield generators', kind: 'generator', escort: [['talon', 3]], every: 24, tip: 'Destroy the 4 gold generators on the upper deck.',
         say: say([E, 'The Sovereign. Six hundred metres of bad intentions. Its shields run on four generators, along the upper deck.']) },
-      { type: 'targets', objective: 'Destroy the command bridge', kind: 'bridge', escort: [['bulwark', 1]], every: 60,
+      { type: 'targets', objective: 'Destroy the command bridge', kind: 'bridge', escort: [['bulwark', 1]], every: 60, tip: 'Put everything you have into the gold tower.',
         say: say([V, 'Shields are down! Go for the tower!'], [E, 'Rook, I have been remembering things. The Prime did not go silent in the war. Part of it refused to fire on the evacuation ships.']) },
     ],
     outro: say([E, 'That part left. I was not built from its core, Rook. I am what walked away.'], [V, 'Then I am very glad you did. The road is open.']),
@@ -93,9 +95,9 @@ export const TIERS = Object.freeze([
       planets: [{ map: 'ironmoon', r: 1500, at: [-6800, -1200, -4200], tilt: .9, air: '#ff6a2a', glow: 2.5 }] },
     setup: 'gate', start: [0, 60, 1500], models: ['crowngate', 'anchor', 'crownguard', 'bastion', 'wraith'],
     stages: [
-      { type: 'targets', objective: 'Destroy the anchor nodes', kind: 'anchor', escort: [['crownguard', 1], ['wraith', 2]], every: 26, time: 210,
+      { type: 'targets', objective: 'Destroy the anchor nodes', kind: 'anchor', escort: [['crownguard', 1], ['wraith', 2]], every: 26, time: 210, tip: 'Destroy 4 gold anchors before time runs out.',
         say: say([V, 'I can see the gate from here, Rook. All of Haven can.'], [P, 'Small light. It was never yours. Bring it home.'], [E, 'I would like to decline.']) },
-      { type: 'through', objective: 'Fly through the gate', time: 32,
+      { type: 'through', objective: 'Fly through the gate', time: 32, tip: 'Boost through the centre of the ring.',
         say: say([E, 'It is collapsing. If we leave, the Prime rebuilds it. If we go through, it ends tonight.'], [V, 'Rook, that is a one-way trip.'], [E, 'The Commander is correct. Shall we?']) },
     ],
     outro: say([E, 'The gate is shut. The armada is stranded on the far side of it.'], [E, 'So are we. So is the Prime.']),
@@ -106,18 +108,22 @@ export const TIERS = Object.freeze([
     env: { pano: 'machine_world', sun: { dir: [0, .25, -1], key: [.2, .7, .5], color: '#ff9a78', power: 2.6 }, ambient: ['#b04a3c', '#2b1216', 1.1], fog: ['#1c0705', .0002], planets: [] },
     setup: 'core', start: [0, 0, 60], models: ['tunnel', 'barrier', 'prime', 'prime_shell', 'hornet', 'watcher', 'talon'],
     stages: [
-      { type: 'tunnel', objective: 'Reach the core', waves: { 1: [['hornet', 3]], 2: [['watcher', 3]], 3: [['talon', 2]] },
+      { type: 'tunnel', objective: 'Reach the core', tip: 'Steer through the gaps in the barriers.', waves: { 1: [['hornet', 3]], 2: [['watcher', 3]], 3: [['talon', 2]] },
         say: say([E, 'I know this place. Left at the reactor. That was a joke. There is only forward.'], [P, 'You are carrying my conscience in a toy. Give it back.']) },
-      { type: 'boss', objective: 'Destroy the Prime', kind: 'prime',
+      { type: 'boss', objective: 'Destroy the Prime', kind: 'prime', tip: 'Break 4 armour plates, then hit the eye when it opens.',
         say: say([E, 'There it is. Four armour quarters. Crack them, and the eye is open to us.']) },
-      { type: 'escape', objective: 'Get out', time: 26,
+      { type: 'escape', objective: 'Get out', time: 26, tip: 'Hold boost and follow the tunnel back out.',
         say: say([V, 'Rook, the whole world is coming apart! Full burn, get out of there!']) },
     ],
     outro: say(),
   },
 ].map(Object.freeze))
 
-// 🎭 Lines fired by the final boss
+// 🎭 Lines fired by the bosses
+export const MARROW_BEATS = Object.freeze({
+  fight: say([M, 'It is showing me your next move. Do something stupid. Now.']),
+  hand: say([M, 'I can feel my left hand again. Keep shooting, Rook.']),
+})
 export const PRIME_BEATS = Object.freeze({
   open: say([P, 'I remember every star I ever put out. Yours will not take long.'], [E, 'The eye opens when it fires. Hit it then.']),
   final: say([E, 'It is sealing the eye. Rook, it wants me back. So I am going to let it have me.'], [V, 'ECHO, no.'], [E, 'You asked what I used to be. I would rather be what I was with you. Fire, Rook.']),

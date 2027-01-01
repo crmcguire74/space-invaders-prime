@@ -1,23 +1,48 @@
 // 🎯 Mission stages. Each factory sets up a stage and returns {update, done, failed?, progress, goals, timer?, bar?}
 import * as THREE from 'three'
-import { V, rand, pick, onSphere, forward } from '../core/math.js'
+import { V, rand, pick, onSphere, forward, lookQuat } from '../core/math.js'
 import { clamp } from '../core/rules.js'
 import { createFoe, center } from './foes.js'
 import { KIND } from '../engine/fx.js'
+import { TRAINING, TRAINED } from '../data/training.js'
 import { ground, pathX, TUNNEL } from './worlds.js'
 
-const fighting = G => G.foes.filter(f => !f.dead && !['target', 'mine', 'ground', 'attached', 'bastion'].includes(f.def.ai))
+const fighting = G => G.foes.filter(f => !f.dead && !['target', 'mine', 'ground', 'attached', 'bastion', 'drill'].includes(f.def.ai))
 const sendWave = (G, wave) => { G.arriving = 2.5; wave.forEach(([kind, n]) => G.spawnAhead(kind, n)) }
 
 export const STAGES = {
+  // 🎓 Each step waits until the player has done it. Nothing shoots back
+  training: (G, s) => {
+    const steps = TRAINING.filter(t => !(t.id === 'view' && G.xr)), S = G.ship, drone = (n, hp) => Array.from({ length: n }, (_, i) => createFoe(G, 'drone', ahead(300 + i * 25, (i - (n - 1) / 2) * 55, 14), { data: { hp, max: hp, slot: (i - (n - 1) / 2) * 55 } }))
+    const ahead = (d, x = 0, y = 0) => V(x, y, -d).applyQuaternion(S.q).add(S.p), mine = () => G.foes.filter(f => f.kind === 'drone' && !f.dead)
+    let n = -1, t = 0, k = 0, over = false, mark = null, base = G.did, goals = []
+    const set = {
+      steer: () => { k = 0; mark = ahead(700, 420, 130) }, boost: () => { mark = null; k = 0 }, fire: () => drone(3, 27), missile: () => { drone(1, 110); base = G.did },
+      emp: () => { mine().forEach(f => G.killFoe(f, { silent: true })); drone(3, 60); base = G.did }, view: () => { base = G.did },
+    }
+    const ok = {
+      steer: dt => { const on = mark.clone().sub(S.p).angleTo(forward(S.q)) < .1; k += on ? dt * 1.6 : 0; if (k > .5 && !mark.second) { mark = ahead(700, -460, -90); mark.second = true; G.audio.play('gate') } return k >= 1 },
+      boost: dt => { k += S.boosting ? dt / 1.4 : 0; return k >= 1 }, fire: () => { k = 1 - mine().length / 3; return !mine().length },
+      missile: () => { k = G.lock; if (!mine().length) { if (G.did.missile > base.missile) return true; drone(1, 110) } return false }, emp: () => { k = 0; return G.did.emp > base.emp }, view: () => { k = 0; return G.did.view > base.view },
+    }
+    const next = () => { n++; t = 0; if (n >= steps.length) { over = true; G.foes.filter(f => f.kind === 'drone').forEach(f => G.killFoe(f, { silent: true })); G.cut([TRAINED]); return } G.cut([steps[n].line]); set[steps[n].id]() }
+    S.p.set(-1500, 460, -150); S.q.copy(lookQuat(V(1, -.02, -.12))); S.v.set(70, 0, 0); S.speed = 70; S.throttle = .2
+    G.safe = true; G.vit = { ...G.vit, missiles: Math.max(G.vit.missiles, 6), emp: Math.max(G.vit.emp, 2) }
+    return {
+      update: dt => { t += dt; S.throttle = Math.min(S.throttle, .35); if (n < 0) { if ((t > 1 && !G.msg.now && !G.msg.list.length) || t > 14) next(); return } if (over) return; if (G.vit.missiles < 2) G.vit = { ...G.vit, missiles: 4 }; if (G.vit.emp < 1) G.vit = { ...G.vit, emp: 1 }; if (t > .5 && ok[steps[n].id](dt)) { G.audio.play('pickup'); next() } },
+      done: () => over && (t > 4.2 || t > 1.2 && s.skipped), skip: () => { s = { ...s, skipped: true }; if (!over) { n = steps.length; next() } }, dispose: () => { G.safe = false },
+      get progress() { return n < 0 ? 'STAND BY' : over ? 'COMPLETE' : `STEP ${n + 1} OF ${steps.length}` }, goals: () => (mark && !over ? [{ p: mark, r: 26 }] : []), get bar() { return Math.max(0, n) / steps.length },
+      get coach() { const c = steps[n]; return over || !c ? { title: over ? 'Training complete' : 'Flight training', tip: over ? 'Hornets are coming. Protect the station.' : 'Listen to your crew, then follow each step.', part: '', skip: !over } : { title: c.title, tip: c.tip, keys: c.keys, part: `${n + 1} of ${steps.length}`, k, skip: true } },
+    }
+  },
   waves: (G, s) => {
     let i = 0, wait = 2.2; const total = s.waves.length, st = { hp: 100 }
     if (G.world.mineSpots) G.world.mineSpots.forEach(p => createFoe(G, 'mine', p))
-    G.stationHit = s.protect ? n => { st.hp = Math.max(0, st.hp - n) } : null
+    G.stationHit = s.protect ? n => { st.hp = Math.max(0, st.hp - n); if (st.hp < 50) G.bark('station', { every: 90 }) } : null
     return {
-      update: dt => { if (fighting(G).length || G.arriving > 0) return; wait -= dt; if (wait < 0 && i < total) { sendWave(G, s.waves[i++]); wait = 1.6; if (s.protect) G.foes.filter(f => f.kind === 'hornet' && !f.prey && Math.random() < .35).forEach(f => { f.prey = { p: G.world.station.position.clone().add(onSphere(60)), v: V() } }); G.banner(`Wave ${i} of ${total}`) } },
+      update: dt => { if (fighting(G).length || G.arriving > 0) return; wait -= dt; if (wait < 0 && i < total) { sendWave(G, s.waves[i++]); wait = 1.6; if (s.protect) G.foes.filter(f => f.kind === 'hornet' && !f.prey && Math.random() < .35).forEach(f => { f.prey = { p: G.world.station.position.clone().add(onSphere(60)), v: V() } }); if (i > 1 && i < total + 1) G.bark('wave', { every: 12 }); G.banner(`Wave ${i} of ${total}`) } },
       done: () => i >= total && G.arriving <= 0 && !fighting(G).length, failed: () => st.hp <= 0 && 'Ringhold Station is lost.',
-      get progress() { return `${s.protect ? `STATION ${Math.ceil(st.hp)}%   ` : ''}HOSTILES ${fighting(G).length}` }, goals: () => [], get bar() { return s.protect ? st.hp / 100 : null },
+      get progress() { return `${s.protect ? `STATION ${Math.ceil(st.hp)}%   ` : ''}WAVE ${Math.max(1, i)} OF ${total}   ENEMIES ${fighting(G).length}` }, goals: () => [], get bar() { return s.protect ? st.hp / 100 : null },
     }
   },
   gates: (G, s) => {

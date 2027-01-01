@@ -68,8 +68,9 @@ export const createHud = assets => {
     side(-1, s.speed / 330, s.boosting ? AMB : CY, s.boosting ? 'BOOST' : 'SPEED', String(Math.round(s.speed * 3.6 * 2.4)))
     side(1, s.vit.energy / 100, s.vit.energy < 25 ? RED : CY, 'ENERGY', String(Math.round(s.vit.energy)))
     // objective
-    text(g, s.objective.toUpperCase(), 40, 96, 20, WHT, 'left', 700); if (s.progress) text(g, s.progress, 40, 124, 19, AMB)
-    if (s.stageBar != null) bar(g, 40, 142, 230, 7, s.stageBar, s.stageBarColor ?? AMB)
+    if (!s.coach?.card) { text(g, s.objective, 40, 96, 25, WHT, 'left', 700); if (s.progress) text(g, s.progress, 40, 126, 20, AMB) }
+    if (s.tip && !s.coach?.card) { g.font = font(18, 500); wrap(g, s.tip, 290).forEach((l, i) => text(g, l, 40, (s.stageBar != null ? 172 : 154) + i * 23, 18, 'rgba(234,252,255,.85)', 'left', 500)) }
+    if (s.stageBar != null && !s.coach?.card) bar(g, 40, 142, 230, 7, s.stageBar, s.stageBarColor ?? AMB)
     text(g, 'T-' + clockText(s.clock), w - 40, 96, 22, s.timer != null && s.timer < 12 ? RED : WHT, 'right', 700)
     text(g, s.score.points.toLocaleString('en-US'), w - 40, 126, 20, CY, 'right'); if (s.score.combo > 1) text(g, `x${s.score.combo}`, w - 40, 154, 22, AMB, 'right', 700)
     if (s.timer != null) text(g, s.timer.toFixed(1), cx, 92, 34, s.timer < 8 ? RED : AMB, 'center', 700)
@@ -77,6 +78,7 @@ export const createHud = assets => {
     if (s.chase) { [['SHIELD', s.vit.shield, CY], ['HULL', s.vit.hull, s.vit.hull < 35 ? RED : '#9dffb8']].forEach(([n, v, c], i) => { const y = 618 + i * 46; text(g, n, 40, y, 16, DIM); text(g, String(Math.ceil(v)), 250, y, 20, WHT, 'right'); bar(g, 40, y + 14, 210, 9, v / 100, c) }); text(g, `MISSILES ${s.vit.missiles}   EMP ${s.vit.emp}`, w - 40, 664, 19, AMB, 'right') }
     if (s.target) { const x = w - 40, y = s.chase ? 560 : 400; text(g, s.target.name.toUpperCase(), x, y, 18, s.target.boss ? RED : WHT, 'right', 700); bar(g, x - 190, y + 15, 190, 7, s.target.hp, s.target.shielded ? '#8a7bff' : RED); text(g, `${Math.round(s.target.dist)} m${s.target.shielded ? '  SHIELDED' : ''}`, x, y + 38, 16, DIM, 'right') }
     if (s.warning && Math.floor(state.t * 3.2) % 2 === 0) { g.shadowColor = 'rgba(255,70,40,.8)'; text(g, s.warning, cx, s.chase ? 560 : 500, 26, RED, 'center', 700) }
+    if (s.xr && s.coach) { const c = s.coach, w0 = 560, x = cx - w0 / 2, y = 470; g.shadowBlur = 0; g.fillStyle = 'rgba(2,10,16,.78)'; g.fillRect(x, y, w0, 150); g.fillStyle = AMB; g.fillRect(x, y + 146, w0 * clamp(c.k ?? 0), 4); text(g, c.title, cx, y + 32, 30, WHT, 'center', 700); if (c.keys) text(g, c.keys.xr ?? '', cx, y + 74, 28, AMB, 'center', 700); text(g, c.tip, cx, y + 114, 19, WHT, 'center', 500) }
     if (s.banner) { g.globalAlpha = clamp(s.bannerT); text(g, s.banner.toUpperCase(), cx, 218, 32, WHT, 'center', 700); g.globalAlpha = 1 }
     main.t.needsUpdate = true
   }

@@ -2,7 +2,7 @@
 import { clamp } from '../core/rules.js'
 const dead = (v, d = .14) => (Math.abs(v) < d ? 0 : Math.sign(v) * (Math.abs(v) - d) / (1 - d))
 const curve = v => Math.sign(v) * Math.abs(v) ** 1.45
-export const IDLE = Object.freeze({ pitch: 0, yaw: 0, roll: 0, throttle: 0, set: null, boost: false, fire: false, missile: false, emp: false, target: false, view: false, pause: false, recenter: false, device: 'mouse' })
+export const IDLE = Object.freeze({ pitch: 0, yaw: 0, roll: 0, throttle: 0, set: null, boost: false, fire: false, missile: false, emp: false, target: false, view: false, skip: false, pause: false, recenter: false, device: 'mouse' })
 
 export const createInput = (canvas, touchRoot) => {
   const keys = new Set(), edge = new Set(), m = { x: 0, y: 0, l: false, seen: false }, touch = { x: 0, y: 0, on: false, id: null, held: new Set() }, held = {}
@@ -42,9 +42,9 @@ export const createInput = (canvas, touchRoot) => {
     if (session) o = { ...IDLE, ...readXR(session), device: 'xr' }
     else {
       const g = readPad(), ky = (k('ArrowLeft') ? 1 : 0) - (k('ArrowRight') ? 1 : 0), kp = ((k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0))
-      const kb = { roll: (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0), throttle: (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), boost: k('ShiftLeft', 'ShiftRight'), fire: m.l || k('Space'), missile: hit('RMB', 'KeyF'), emp: hit('MMB', 'KeyE', 'KeyQ'), target: hit('KeyT', 'Tab'), view: hit('KeyC'), pause: hit('Escape', 'KeyP') }
+      const kb = { roll: (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0), throttle: (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), boost: k('ShiftLeft', 'ShiftRight'), fire: m.l || k('Space'), missile: hit('RMB', 'KeyF'), emp: hit('MMB', 'KeyE', 'KeyQ'), target: hit('KeyT', 'Tab'), view: hit('KeyC'), skip: hit('Enter', 'NumpadEnter'), pause: hit('Escape', 'KeyP') }
       const mouse = device === 'mouse' && m.seen && !ky && !kp, sens = opts.sens
-      const t = device === 'touch' ? { yaw: -curve(touch.x), pitch: -curve(touch.y) * flip(), fire: touch.held.has('fire'), boost: touch.held.has('boost'), missile: hit('Tmissile'), emp: hit('Temp'), pause: hit('Tpause'), view: hit('Tview') } : null
+      const t = device === 'touch' ? { yaw: -curve(touch.x), pitch: -curve(touch.y) * flip(), fire: touch.held.has('fire'), boost: touch.held.has('boost'), missile: hit('Tmissile'), emp: hit('Temp'), pause: hit('Tpause'), view: hit('Tview'), skip: hit('Tskip') } : null
       const a = { yaw: ky || (mouse ? -curve(dead(m.x, .06)) * sens : 0), pitch: kp * flip() || (mouse ? -curve(dead(m.y, .06)) * sens * flip() : 0), ...kb }
       const mix = (x, y) => ({ ...x, ...Object.fromEntries(Object.entries(y).filter(([, v]) => v)) })
       o = { ...IDLE, ...[a, t, g].filter(Boolean).reduce(mix), device }
