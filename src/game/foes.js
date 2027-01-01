@@ -7,16 +7,21 @@ import { leadTime, clamp } from '../core/rules.js'
 import { KIND } from '../engine/fx.js'
 import { ground, TUNNEL } from './worlds.js'
 
-const SMALL = new Set(['drone', 'hornet', 'talon', 'marauder', 'sickle', 'wraith', 'watcher'])
+const SMALL = new Set(['drone', 'hornet', 'talon', 'marauder', 'sickle', 'wraith', 'watcher', 'talonace', 'sickleace', 'wraithace'])
+// 🔴 Aces wear a red version of the same hull
+const paint = new Map(), red = m => { if (!paint.has(m)) { const c = m.clone(); c.color.set('#ff6a5c'); paint.set(m, c) } return paint.get(m) }
 export const createFoe = (G, kind, p, opts = {}) => {
   const def = FLEET[kind], scale = opts.scale ?? def.scale ?? (SMALL.has(kind) ? 1.6 : 1), obj = def.model ? G.assets.make(def.model) : new THREE.Group()
   obj.scale.setScalar(scale); obj.position.copy(p); if (opts.q) obj.quaternion.copy(opts.q)
+  if (def.ace) obj.traverse(o => { if (o.isMesh && o.material === G.assets.materials.hull) o.material = red(o.material) })
   const hull = []; obj.traverse(o => o.isMesh && hull.push([o, o.material]))
-  const f = { kind, def, obj, hull, p: obj.position, q: obj.quaternion, v: V(), hp: def.hp * (def.boss ? 1 : G.diff.hp), max: def.hp * (def.boss ? 1 : G.diff.hp), r: def.r * (SMALL.has(kind) ? scale * .9 : scale), hitY: def.hitY ?? 0, cd: rand(.6, 2.2), mcd: def.missiles ? rand(3, 6) : 0, t: rand(9), state: 'attack', st: 0, goal: V(), stun: 0, flash: 0, shielded: false, dead: false, phase: 0, prey: null, ...opts.data }
+  const f = { kind, def, obj, hull, p: obj.position, q: obj.quaternion, v: V(), hp: def.hp * (def.boss ? 1 : G.diff.hp), max: def.hp * (def.boss ? 1 : G.diff.hp), r: def.r * (SMALL.has(kind) ? scale * .9 : scale), hitY: def.hitY ?? 0, cd: rand(.6, 2.2), mcd: def.missiles ? rand(3, 6) : 0, t: rand(9), state: 'attack', st: 0, goal: V(), stun: 0, flash: 0, shielded: false, dead: false, phase: 0, prey: null, guard: def.guard ?? 0, gt: 0, trail: [], tt: 0, ...opts.data }
   if (def.missiles) f.mcd = rand(3, def.missiles)
   G.world.root.add(obj); G.foes.push(f)
   if (opts.warp !== false && def.ai === 'gunship') { f.enter = .6; G.fx.spawn(KIND.flare, p, { size: 420, life: .9, color: '#ffb08a', power: 2.4, rot: 0 }); G.fx.spawn(KIND.ring, p, { size: 40, grow: 9, life: 1.1, color: '#ff8a5a', power: 1.4 }); G.fx.light(p, '#ffb08a', 60000, .8); G.audio.at('warp', p, 1.3, .85) }
   if (opts.warp !== false && SMALL.has(kind)) { G.fx.spawn(KIND.flare, p, { size: 130, life: .5, color: '#ff8a5a', power: 2, rot: 0 }); G.fx.spawn(KIND.ring, p, { size: 12, grow: 6, life: .6, color: '#ff8a5a' }); f.enter = .4; G.audio.at('warp', p, .8, SMALL.has(kind) ? 1.25 : 1) }
+  if (opts.warp !== false && !G.world.axis && (SMALL.has(kind) || def.ai === 'gunship')) G.fx.streak(forward(obj.quaternion).multiplyScalar(-1500).add(p), p, f.r * .7, def.ace ? '#ff4a3a' : '#ffb08a', .6)
+  if (def.ace) { G.banner('Enemy ace'); G.audio.play('lock', .8, .6) }
   return f
 }
 export const center = f => f.hit ?? (f.hitY ? V(0, f.hitY, 0).applyQuaternion(f.q).add(f.p) : f.p)
@@ -47,6 +52,8 @@ const AI = {
     // Chased enemies jink but never out-turn the player for long
     const tailed = d < 620 && forward(s.q).dot(to.clone().normalize()) < -.86; const ahead = forward(s.q).dot(to.clone().normalize()) < .2, tired = f.prey || d > 700 || !ahead ? 0 : clamp(((G.dry ?? 0) - 9) / 14) // 🐌 the longer a chase drags on, the easier the prey gets
     turn(f, dir, f.def.turn * (tailed ? .5 : .78) * (1 - tired * .55), dt); fly(f, f.def.speed * (1 - tired * .5) * (!f.prey && d > 650 ? 1.6 : 1) * (G.foes.length < 3 && !f.prey ? .82 : 1) * (tailed ? .8 : f.state === 'break' ? 1.1 : 1), dt); thrust(G, f, f.kind === 'hornet' ? '#ffb050' : '#ff5a2a')
+    // 🔴 An ace with you on its tail rolls hard to one side
+    if (f.def.ace && f.stun <= 0) { f.jk = (f.jk ?? 1) - dt; if (tailed && f.jk < 0) { f.jk = rand(2.6, 4); f.dash = .55; f.way = Math.random() < .5 ? -1 : 1; G.fx.glow(f.p, f.r * 3, '#ff6a4a', 1.5) } if (f.dash > 0) { f.dash -= dt; f.p.addScaledVector(V(f.way, .25, 0).applyQuaternion(f.q), 170 * dt); f.q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -f.way * 11.4 * dt)) } }
     if (f.prey) { f.cd -= dt; if (f.cd < 0 && d < 700) { f.cd = 2.4; const a = to.normalize().add(onSphere(.05)); G.foeBolt(f.p.clone(), a, 430, 0, '#ff5a2a', 1.4); G.stationHit?.(.55) } } else { volley(G, f, dt); salvo(G, f, dt) }
   },
   // 👁 Winds up, then rams
@@ -116,8 +123,11 @@ export const updateFoe = (G, f, dt) => {
   if (f.enter > 0) { f.enter = Math.max(0, f.enter - dt); const k = f.obj.scale.x; f.obj.scale.z = k * (1 + (f.enter * 6) ** 2 * 1.6) } // stretched by the jump, snapping into shape
   // 🌫 Wounded ships trail smoke, then fire, so you can see who is nearly done
   if (f.v && !f.def.boss && f.def.speed && f.hp < f.max * .6 && Math.random() < dt * 26) { const q = f.p.clone().add(onSphere(f.r * .3)), bad = f.hp < f.max * .35; G.fx.spawn(KIND.smoke, q, { vel: f.v.clone().multiplyScalar(.25), size: f.r * .55, grow: 2.6, life: .9, color: '#2a2624', alpha: .5 }); if (bad) G.fx.spawn(KIND.fire, q, { vel: f.v.clone().multiplyScalar(.5), size: f.r * .6, grow: 1.7, life: .4, color: '#ff7a2a', power: 1.6 }) }
+  // 🌠 Trails show where a fighter has been, which makes it easier to follow
+  if (SMALL.has(f.kind) && f.kind !== 'drone') { f.tt -= dt; if (f.tt < 0) { f.tt = .07; f.trail.push({ p: V(0, 0, f.r * .6).applyQuaternion(f.q).add(f.p), a: f.stun > 0 || f.enter > 0 ? 0 : 1 }); if (f.trail.length > (f.def.ace ? 18 : 9)) f.trail.shift() } G.fx.trail([...f.trail, { p: f.p, a: 1 }], f.r * (f.def.ace ? .34 : .22), f.def.ace ? '#ff3a2a' : '#ff8a4a', f.def.ace ? 1.1 : .45) }
+  if (f.def.guard) { f.gt += dt; if (f.guard <= 0 && f.gt > 7) { f.guard = f.def.guard; G.audio.at('shield', f.p, .8) } }
   f.pass = (f.pass ?? 0) - dt; if (f.pass < 0 && SMALL.has(f.kind)) { const d = f.p.distanceTo(G.ship.p); if (d < 85 && V().subVectors(f.v, G.ship.v).length() > 130) { f.pass = 3; G.audio.at('flyby', f.p, 1, f.kind === 'marauder' ? .8 : 1.05) } }
   if (f.stun > 0) { f.stun -= dt; f.p.addScaledVector(f.v, dt * .25); if (Math.random() < .2) G.fx.sparks(f.p, 2, '#9ad4ff', 30) } else AI[f.ai ?? f.def.ai](G, f, dt)
-  const lit = f.flash > 0; f.flash -= dt; if (lit !== f.lit) { f.lit = lit; f.hull.forEach(([o, m]) => { if (m === G.assets.materials.hull) o.material = lit ? G.assets.materials.hit : m }) }
+  const lit = f.flash > 0; f.flash -= dt; if (lit !== f.lit) { f.lit = lit; f.hull.forEach(([o, m]) => { if (m === G.assets.materials.hull || f.def.ace && m === paint.get(G.assets.materials.hull)) o.material = lit ? G.assets.materials.hit : m }) }
   if (!f.def.big && !f.def.boss && f.def.speed > 0 && f.p.distanceTo(G.ship.p) > 2600) { f.p.copy(G.ship.p).addScaledVector(forward(G.ship.q), 1300).add(onSphere(250)); f.state = 'attack' }
 }

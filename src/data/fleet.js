@@ -8,6 +8,10 @@ export const FLEET = f({
   sickle:     f({ name: 'Sickle', model: 'sickle', ai: 'fighter', hp: 38, speed: 185, turn: 1.8, r: 9, fire: 1.3, burst: 2, dmg: 6, range: 600, score: 250 }),
   wraith:     f({ name: 'Wraith', model: 'wraith', ai: 'fighter', hp: 55, speed: 170, turn: 1.45, r: 10, fire: 1.4, burst: 3, dmg: 6, range: 700, score: 300 }),
   watcher:    f({ name: 'Watcher', model: 'watcher', ai: 'charger', hp: 30, speed: 120, turn: 1.1, r: 6.5, dmg: 34, score: 150 }),
+  // 🔴 Aces: an energy shield over the hull, quicker guns, and they dodge when you get behind them
+  talonace:   f({ name: 'Talon ace', model: 'talon', ai: 'fighter', ace: true, guard: 60, hp: 80, speed: 175, turn: 1.5, r: 10, fire: 1.25, burst: 3, dmg: 6, range: 760, missiles: 10, score: 1000 }),
+  sickleace:  f({ name: 'Sickle ace', model: 'sickle', ai: 'fighter', ace: true, guard: 60, hp: 75, speed: 200, turn: 2, r: 9, fire: 1.15, burst: 3, dmg: 6, range: 660, missiles: 11, score: 1100 }),
+  wraithace:  f({ name: 'Wraith ace', model: 'wraith', ai: 'fighter', ace: true, guard: 70, hp: 90, speed: 185, turn: 1.7, r: 10, fire: 1.2, burst: 4, dmg: 6, range: 740, missiles: 10, score: 1200 }),
   hammerhead: f({ name: 'Hammerhead', model: 'hammerhead', ai: 'gunship', hp: 260, speed: 48, turn: .45, r: 15, fire: 2.2, burst: 4, dmg: 9, range: 950, score: 800 }),
   ripsaw:     f({ name: 'Ripsaw', model: 'ripsaw', ai: 'gunship', hp: 340, speed: 62, turn: .5, r: 20, fire: 2.0, burst: 3, dmg: 9, range: 950, missiles: 6.5, score: 1000 }),
   crownguard: f({ name: 'Crown Guard', model: 'crownguard', ai: 'gunship', hp: 380, speed: 85, turn: .8, r: 20, fire: 1.5, burst: 5, dmg: 9, range: 900, missiles: 7, score: 1200 }),

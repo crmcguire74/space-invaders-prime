@@ -2,7 +2,7 @@
 import { clamp } from '../core/rules.js'
 const dead = (v, d = .14) => (Math.abs(v) < d ? 0 : Math.sign(v) * (Math.abs(v) - d) / (1 - d))
 const curve = v => Math.sign(v) * Math.abs(v) ** 1.45
-export const IDLE = Object.freeze({ pitch: 0, yaw: 0, roll: 0, throttle: 0, set: null, boost: false, fire: false, missile: false, emp: false, target: false, view: false, skip: false, pause: false, recenter: false, device: 'mouse' })
+export const IDLE = Object.freeze({ pitch: 0, yaw: 0, roll: 0, throttle: 0, set: null, boost: false, fire: false, missile: false, emp: false, target: false, view: false, skip: false, pause: false, recenter: false, power: null, device: 'mouse' })
 
 export const createInput = (canvas, touchRoot) => {
   const keys = new Set(), edge = new Set(), m = { x: 0, y: 0, l: false, seen: false }, touch = { x: 0, y: 0, on: false, id: null, held: new Set() }, held = {}
@@ -29,22 +29,22 @@ export const createInput = (canvas, touchRoot) => {
   const readPad = () => {
     const p = [...(navigator.getGamepads?.() ?? [])].find(g => g && g.connected && g.mapping === 'standard'); if (!p) return null
     const b = i => p.buttons[i]?.pressed, active = p.buttons.some(x => x.pressed) || p.axes.some(a => Math.abs(a) > .25); if (active) device = 'pad'
-    return { yaw: -curve(dead(p.axes[0])), pitch: -curve(dead(p.axes[1])) * flip(), roll: -dead(p.axes[2]), throttle: -dead(p.axes[3]), boost: b(6) || b(10), fire: (p.buttons[7]?.value ?? 0) > .3 || b(0), missile: once('pm', b(5) || b(2)), emp: once('pe', b(3) || b(4)), target: once('pt', b(1)), view: once('pv', b(8)), pause: once('pp', b(9)) }
+    return { yaw: -curve(dead(p.axes[0])), pitch: -curve(dead(p.axes[1])) * flip(), roll: -dead(p.axes[2]), throttle: -dead(p.axes[3]), boost: b(6) || b(10), fire: (p.buttons[7]?.value ?? 0) > .3 || b(0), missile: once('pm', b(5) || b(2)), emp: once('pe', b(3) || b(4)), target: once('pt', b(1)), view: once('pv', b(8)), power: once('p1', b(14)) ? 'engines' : once('p2', b(12)) ? 'guns' : once('p3', b(15)) ? 'shields' : once('p4', b(13)) ? 'even' : null, pause: once('pp', b(9)) }
   }
   // 🥽 Left controller: throttle and roll. Right controller: steer, fire
   const readXR = session => {
     const src = h => [...session.inputSources].find(i => i.handedness === h && i.gamepad)?.gamepad, L = src('left'), R = src('right'); if (!L && !R) return null
     const ax = (g, i) => g?.axes[i] ?? g?.axes[i - 2] ?? 0, b = (g, i) => !!g?.buttons[i]?.pressed, v = (g, i) => g?.buttons[i]?.value ?? 0
-    return { yaw: -curve(dead(ax(R, 2))), pitch: -curve(dead(ax(R, 3))) * flip(), roll: -dead(ax(L, 2), .25), throttle: -dead(ax(L, 3), .2), fire: v(R, 0) > .25, missile: once('xm', v(L, 0) > .5), emp: once('xe', b(R, 4)), target: once('xt', b(R, 5)), boost: v(L, 1) > .4 || v(R, 1) > .4, pause: once('xp', b(L, 4)), recenter: once('xr', b(L, 5)) || once('xr2', b(R, 3)) }
+    return { yaw: -curve(dead(ax(R, 2))), pitch: -curve(dead(ax(R, 3))) * flip(), roll: -dead(ax(L, 2), .25), throttle: -dead(ax(L, 3), .2), fire: v(R, 0) > .25, missile: once('xm', v(L, 0) > .5), emp: once('xe', b(R, 4)), target: once('xt', b(R, 5)), boost: v(L, 1) > .4 || v(R, 1) > .4, pause: once('xp', b(L, 4)), power: once('xw', b(L, 5)) ? 'next' : null, recenter: once('xr', b(L, 3)) || once('xr2', b(R, 3)) }
   }
   const read = session => {
     let o
     if (session) o = { ...IDLE, ...readXR(session), device: 'xr' }
     else {
       const g = readPad(), ky = (k('ArrowLeft') ? 1 : 0) - (k('ArrowRight') ? 1 : 0), kp = ((k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0))
-      const kb = { roll: (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0), throttle: (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), boost: k('ShiftLeft', 'ShiftRight'), fire: m.l || k('Space'), missile: hit('RMB', 'KeyF'), emp: hit('MMB', 'KeyE', 'KeyQ'), target: hit('KeyT', 'Tab'), view: hit('KeyC'), skip: hit('Enter', 'NumpadEnter'), pause: hit('Escape', 'KeyP') }
+      const kb = { roll: (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0), throttle: (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), boost: k('ShiftLeft', 'ShiftRight'), fire: m.l || k('Space'), missile: hit('RMB', 'KeyF'), emp: hit('MMB', 'KeyE', 'KeyQ'), target: hit('KeyT', 'Tab'), view: hit('KeyC'), power: hit('Digit1') ? 'engines' : hit('Digit2') ? 'guns' : hit('Digit3') ? 'shields' : hit('Digit4') ? 'even' : null, skip: hit('Enter', 'NumpadEnter'), pause: hit('Escape', 'KeyP') }
       const mouse = device === 'mouse' && m.seen && !ky && !kp, sens = opts.sens
-      const t = device === 'touch' ? { yaw: -curve(touch.x), pitch: -curve(touch.y) * flip(), fire: touch.held.has('fire'), boost: touch.held.has('boost'), missile: hit('Tmissile'), emp: hit('Temp'), pause: hit('Tpause'), view: hit('Tview'), skip: hit('Tskip') } : null
+      const t = device === 'touch' ? { yaw: -curve(touch.x), pitch: -curve(touch.y) * flip(), fire: touch.held.has('fire'), boost: touch.held.has('boost'), missile: hit('Tmissile'), emp: hit('Temp'), pause: hit('Tpause'), view: hit('Tview'), power: hit('Tpower') ? 'next' : null, skip: hit('Tskip') } : null
       const a = { yaw: ky || (mouse ? -curve(dead(m.x, .06)) * sens : 0), pitch: kp * flip() || (mouse ? -curve(dead(m.y, .06)) * sens * flip() : 0), ...kb }
       const mix = (x, y) => ({ ...x, ...Object.fromEntries(Object.entries(y).filter(([, v]) => v)) })
       o = { ...IDLE, ...[a, t, g].filter(Boolean).reduce(mix), device }

@@ -1,6 +1,6 @@
 // 🛩 Cockpit instruments and the holographic head-up display. All of it lives in 3D, so desktop and VR share one HUD
 import * as THREE from 'three'
-import { clockText, clamp } from '../core/rules.js'
+import { clockText, clamp, POWER } from '../core/rules.js'
 import { V } from '../core/math.js'
 
 const CY = '#7fe9ff', DIM = 'rgba(127,233,255,.45)', AMB = '#ffb25c', RED = '#ff5a44', WHT = '#eafcff'
@@ -81,17 +81,19 @@ export const createHud = assets => {
     const stat = (sx, y, label, val, c, px = 36) => { const al = sx < 0 ? 'right' : 'left'; text(g, label, cx + sx * 292, y - 27, 16, 'rgba(234,252,255,.8)', al, 700); text(g, val, cx + sx * 292, y, px, c, al, 700) }
     stat(-1, 346, 'SHIELD', shield > 0 ? String(Math.ceil(shield)) : 'DOWN', shield > 0 ? CY : beat ? RED : '#8a1e12'); stat(-1, 428, 'HULL', String(Math.ceil(hull)), hull < 30 && !beat ? '#c23a28' : hue, 44)
     gauge(1, 266, 9, s.vit.energy / 100, s.vit.energy < 25 ? RED : CY); gauge(1, 250, 6, s.speed / 330, s.boosting ? AMB : 'rgba(234,252,255,.75)')
-    stat(1, 346, s.boosting ? 'BOOST' : 'SPEED', String(Math.round(s.speed * 3.6 * 2.4)), WHT, 28); stat(1, 418, 'ENERGY', String(Math.round(s.vit.energy)), s.vit.energy < 25 ? RED : CY, 28)
+    stat(1, 346, s.boosting ? 'BOOST' : 'SPEED', String(Math.round(s.speed * 3.6 * 2.4)), WHT, 28); stat(1, 418, 'ENERGY', String(Math.round(s.vit.energy)), s.vit.energy < 25 ? RED : CY, 28); stat(1, 486, 'POWER', POWER[s.power].label.toUpperCase(), s.power === 'even' ? 'rgba(234,252,255,.75)' : AMB, 24)
     // objective
+    g.save(); if (s.xr) g.translate(0, 62) // the radio panel sits above it in the headset
     if (!s.coach?.card) { text(g, s.objective, 40, 96, 25, WHT, 'left', 700); if (s.progress) text(g, s.progress, 40, 126, 20, AMB) }
     if (s.tip && !s.coach?.card) { g.font = font(18, 500); wrap(g, s.tip, 290).forEach((l, i) => text(g, l, 40, (s.stageBar != null ? 172 : 154) + i * 23, 18, 'rgba(234,252,255,.85)', 'left', 500)) }
     if (s.stageBar != null && !s.coach?.card) bar(g, 40, 142, 230, 7, s.stageBar, s.stageBarColor ?? AMB)
+    g.restore()
     text(g, 'T-' + clockText(s.clock), w - 40, 96, 22, s.timer != null && s.timer < 12 ? RED : WHT, 'right', 700)
     text(g, s.score.points.toLocaleString('en-US'), w - 40, 126, 20, CY, 'right'); if (s.score.combo > 1) text(g, `x${s.score.combo}`, w - 40, 154, 22, AMB, 'right', 700)
     if (s.timer != null) text(g, s.timer.toFixed(1), cx, 92, 34, s.timer < 8 ? RED : AMB, 'center', 700)
     // ammo, which the cockpit screens show in first person
     if (s.chase) { text(g, `MISSILES ${s.vit.missiles}   EMP ${s.vit.emp}`, w - 40, 664, 19, AMB, 'right') }
-    if (s.target) { const x = w - 40, y = s.chase ? 560 : 400; text(g, s.target.name.toUpperCase(), x, y, 18, s.target.boss ? RED : WHT, 'right', 700); bar(g, x - 190, y + 15, 190, 7, s.target.hp, s.target.shielded ? '#8a7bff' : RED); text(g, `${Math.round(s.target.dist)} m${s.target.shielded ? '  SHIELDED' : ''}`, x, y + 38, 16, DIM, 'right') }
+    if (s.target) { const x = w - 40, y = s.chase ? 560 : 400; text(g, s.target.name.toUpperCase(), x, y, 18, s.target.boss ? RED : WHT, 'right', 700); bar(g, x - 190, y + 15, 190, 7, s.target.hp, s.target.shielded ? '#8a7bff' : RED); if (s.target.guard) bar(g, x - 190, y + 6, 190, 5, s.target.guard, '#ff9ad0'); text(g, `${Math.round(s.target.dist)} m${s.target.shielded || s.target.guard ? '  SHIELDED' : ''}`, x, y + 38, 16, DIM, 'right') }
     if (s.warning && Math.floor(state.t * 3.2) % 2 === 0) { g.shadowColor = 'rgba(255,70,40,.8)'; text(g, s.warning, cx, s.chase ? 560 : 500, 26, RED, 'center', 700) }
     if (s.pop) { const k = Math.min(1, s.pop.t * 3), up = (1 - Math.min(1, (1.5 - s.pop.t) * 6)) * 14; g.globalAlpha = k; text(g, s.pop.pts, cx, 452 + up, 34, AMB, 'center', 700); text(g, s.pop.text, cx, 482 + up, 20, WHT, 'center', 600); g.globalAlpha = 1 }
     if (s.xr && s.coach) { const c = s.coach, w0 = 560, x = cx - w0 / 2, y = 150; g.shadowBlur = 0; g.fillStyle = 'rgba(2,10,16,.78)'; g.fillRect(x, y, w0, 150); g.fillStyle = AMB; g.fillRect(x, y + 146, w0 * clamp(c.k ?? 0), 4); text(g, c.title, cx, y + 32, 30, WHT, 'center', 700); if (c.keys) text(g, c.keys.xr ?? '', cx, y + 74, 28, AMB, 'center', 700); g.font = font(19, 500); wrap(g, c.tip, w0 - 50).slice(0, c.keys ? 1 : 3).forEach((l, i) => text(g, l, cx, y + (c.keys ? 114 : 76) + i * 25, 19, WHT, 'center', 500)) }
@@ -117,6 +119,7 @@ export const createHud = assets => {
     // burns, where they really are on the ship
     s.spots.forEach(({ x, z, k }) => { const px = cx + x * 14, py = cy + 6 + z * 15, r = 16 + k * 34, a = g.createRadialGradient(px, py, 0, px, py, r); a.addColorStop(0, `rgba(255,70,40,${.5 + k * .5})`); a.addColorStop(1, 'rgba(255,70,40,0)'); g.fillStyle = a; g.fillRect(px - r, py - r, r * 2, r * 2) })
     g.strokeStyle = CY; g.lineWidth = 5; g.globalAlpha = .25 + .75 * s.vit.shield / 100; for (let i = 0; i < 12; i++) if (i < Math.ceil(s.vit.shield / 100 * 12)) { const a = -Math.PI / 2 + i / 12 * 6.283; g.beginPath(); g.arc(cx, cy, 148, a + .05, a + .47); g.stroke() } g.globalAlpha = 1
+    ;[['engines', 'ENG'], ['guns', 'GUN'], ['shields', 'SHD']].forEach(([k, n], i) => { const on = s.power === k, y = 88 + i * 26; g.fillStyle = on ? AMB : s.power === 'even' ? 'rgba(127,233,255,.5)' : 'rgba(127,233,255,.16)'; g.fillRect(30, y - 8, 7, 16); text(g, n, 46, y, 17, on ? AMB : DIM, 'left', 700) })
     text(g, s.vit.hull < 30 ? 'HULL CRITICAL' : s.lock >= 1 ? 'MISSILE LOCK' : s.lock > 0 ? 'LOCKING' : 'SYSTEMS READY', cx, h - 24, 20, s.lock > 0 || s.vit.hull < 30 ? RED : DIM, 'center', 700); S.t.needsUpdate = true
   }
   // 🔫 Right screen

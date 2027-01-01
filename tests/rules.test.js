@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as R from '../src/core/rules.js'
 import { TIERS } from '../src/data/tiers.js'
 import { FLEET } from '../src/data/fleet.js'
+import { backfill, fitted, fitOf, offers } from '../src/data/refits.js'
 import { existsSync } from 'node:fs'
 
 test('🛡 shields soak damage before the hull, and the input is not changed', () => {
@@ -22,4 +23,12 @@ test('📖 every tier only uses known enemies, and every asset file exists', () 
   const kinds = JSON.stringify(TIERS.map(t => t.stages)).match(/\["([a-z]+)",\d+\]/g).map(s => s.split('"')[1]); kinds.forEach(k => assert.ok(FLEET[k], k))
   TIERS.forEach(t => { t.models.forEach(m => assert.ok(existsSync(`public/assets/models/${m}.glb`), m)); assert.ok(existsSync(`public/assets/panoramas/${t.env.pano}.webp`), t.env.pano); t.env.planets.forEach(p => assert.ok(existsSync(`public/assets/textures/planet_${p.map}_color.webp`))) })
   Object.values(FLEET).forEach(e => e.model && assert.ok(existsSync(`public/assets/models/${e.model}.glb`), e.model))
+})
+test('⚡ power trades one system for another', () => {
+  const low = { ...R.newVitals(), shield: 10, calm: 9 }, back = p => R.tick(low, 1, { power: R.POWER[p] }).shield
+  assert.ok(back('shields') > back('even') && back('even') > back('guns')); assert.ok(R.POWER.guns.dmg > 1 && R.POWER.engines.speed > 1); assert.equal(R.nextPower('shields'), 'even')
+})
+test('🔧 upgrades apply to later tiers only, and are never offered twice', () => {
+  const r = backfill({}, 6); assert.equal(new Set(Object.values(r)).size, 6); assert.deepEqual(fitted(r, 0), []); assert.equal(fitOf(['laser']).laser, 1.2)
+  for (let i = 0; i < 6; i++) { const o = offers(r, i); assert.ok(o.length >= 3); assert.ok(o.every(x => !fitted(r, i).includes(x.id))) } assert.equal(R.hurt({ ...R.newVitals(), shield: 0 }, 10, .8).hull, 92)
 })

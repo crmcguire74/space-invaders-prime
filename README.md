@@ -20,7 +20,8 @@ Browsers only offer VR on `localhost` or HTTPS.
 1. Run `npm run vr`. It prints a Network address starting with `https://`.
 2. With the headset on the same Wi-Fi, open that address in its browser.
 3. The certificate is made locally, so the browser warns once. Choose to continue.
-4. Press **Enter VR**. Sit facing forward. Press the left stick to recentre.
+4. Press **Enter VR**. Sit facing forward. Press either thumbstick in to recentre.
+5. If the cockpit feels too big or too small, change **VR cockpit size** under Settings.
 
 ## 🎮 Controls
 
@@ -34,6 +35,7 @@ Browsers only offer VR on `localhost` or HTTPS.
 | Throttle | W and S | Right stick, up and down | Left stick, up and down |
 | Roll | A and D | Right stick, sideways | Left stick, sideways |
 | Next target | T | B | B |
+| Power to engines, guns, shields, or even | 1, 2, 3, 4 | D-pad left, up, right, down | Y steps through them |
 | First or third person | C | View | First person only |
 | Key hints | H | | |
 | Skip flight training | Enter | | Pause menu |
@@ -41,7 +43,13 @@ Browsers only offer VR on `localhost` or HTTPS.
 
 Phones and tablets get on-screen controls.
 
-The first launch starts with a one-minute flight training that teaches each control and waits for you to do it. Replay or skip it from the tier 1 briefing, or under Settings. Each briefing lists the mission goals, and lets you choose first or third person.
+The first launch starts with a one-minute flight training that teaches each control and waits for you to do it. Replay or skip it from the tier 1 briefing, or under Settings. **Power.** Engines make you faster and refill energy sooner. Guns fire faster and hit harder. Shields come back sooner and quicker. Each one weakens the others.
+
+**Aces.** Red fighters with an energy shield over the hull. An EMP drops the shield at once. They roll away when you get behind them, and always leave supplies.
+
+**Upgrades.** Pick one after each tier. It stays fitted for the tiers that follow. The list is in `src/data/refits.js`.
+
+Each briefing lists the mission goals, and lets you choose first or third person.
 
 ## 🗂 What is where
 

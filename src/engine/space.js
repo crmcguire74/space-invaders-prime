@@ -15,6 +15,26 @@ vec3 s=normalize(cross(k,cameraPosition-p)+1e-5);float w=.05+seed.w*.09,l=w+v*.0
   return { update: (p, v) => { u.at.value.copy(p); u.vel.value.copy(v) }, set: (color, k = 1) => { u.tint.value.set(color); u.k.value = k } }
 }
 
+// ☁️ Banks of thin gas that drift past, lit from the sun's side. They give empty space something to fly through
+export const createClouds = (scene, { lite }) => {
+  const N = lite ? 8 : 24, r = seeded(23), g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.instanceCount = N
+  g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: N * 4 }, r), 4))
+  const u = { at: { value: new THREE.Vector3() }, sun: { value: new THREE.Vector3(0, 0, -1) }, tint: { value: new THREE.Color('#6a7fb0') }, glow: { value: new THREE.Color('#fff') }, k: { value: 0 }, t: { value: 0 } }
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `attribute vec4 seed;uniform vec3 at;varying vec2 u;varying vec3 d;varying float a,s;const vec3 B=vec3(3600.,1700.,3600.);void main(){u=position.xy*2.;s=seed.w;vec3 p=mod(seed.xyz*B-at,B)-B*.5;float l=length(p/vec3(1.,.48,1.));a=smoothstep(1780.,1250.,l)*smoothstep(160.,620.,length(p));p+=at;
+vec3 f=normalize(cameraPosition-p),x=normalize(cross(vec3(0.,1.,0.),f)),y=cross(f,x);float z=520.+seed.w*620.;p+=(x*position.x*1.7+y*position.y)*z;d=p-cameraPosition;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform vec3 sun,tint,glow;uniform float k,t;varying vec2 u;varying vec3 d;varying float a,s;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h(i),h(i+vec2(1,0)),q.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),q.x),q.y);}
+float fb(vec2 p){return n(p)*.52+n(p*2.1+3.)*.28+n(p*4.4+7.)*.14+n(p*9.1+1.)*.06;}
+void main(){float r=length(u);if(r>1.||a<.01)discard;vec2 p=u*vec2(2.6,1.9)+s*40.;float w=fb(p+t*.01),e=fb(p+vec2(w*1.6,w)+t*.014),v=smoothstep(.36,.82,e+.22*(1.-r))*smoothstep(1.,.25,r)*a*k;
+float c=max(0.,dot(normalize(d),sun)),lit=.35+.65*smoothstep(.2,.9,fb(p*1.3+w+sun.xy*.35));vec3 col=tint*lit+glow*(pow(c,5.)*.55+pow(c,40.)*.9)*(1.1-e);gl_FragColor=vec4(col*v,v*.75);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` }))
+  m.frustumCulled = false; m.renderOrder = 17; m.visible = false; scene.add(m)
+  return { update: (p, dt, sun) => { u.at.value.copy(p); u.t.value += dt; if (sun) u.sun.value.copy(sun) }, set: (color, sunny, k) => { u.tint.value.set(color); u.glow.value.set(sunny); u.k.value = k; m.visible = k > 0 } }
+}
+
 // 🪟 Canopy glass: fine scratches and smears that only show when sunlight rakes across them, and cracks when the hull is failing
 export const createGlass = () => {
   const draw = (w, h, fn) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t }, r = seeded(91)

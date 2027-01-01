@@ -28,7 +28,7 @@ a*=c.a;gl_FragColor=vec4(col*a,a*cover);
 }`
 
 // ➖ Anything long and bright: laser bolts, engine flames, flying sparks. A strip that always turns its face to the eye
-export const STRIP = Object.freeze({ bolt: 0, flame: 1, spark: 2 })
+export const STRIP = Object.freeze({ bolt: 0, flame: 1, spark: 2, trail: 3 })
 const SVERT = `attribute vec4 bPos;attribute vec4 bDir;attribute vec4 bCol;attribute vec2 bInf;varying vec2 u;varying vec4 c;varying vec2 f;
 void main(){u=vec2(position.x*2.,position.y+.5);c=bCol;f=bInf;vec3 s=cross(bDir.xyz,cameraPosition-bPos.xyz);float l=length(s);s=l>1e-4?s/l:vec3(1.,0.,0.);
 gl_Position=projectionMatrix*viewMatrix*vec4(bPos.xyz+bDir.xyz*bPos.w*u.y+s*position.x*bDir.w,1.);}`
@@ -37,6 +37,7 @@ ${NOISE}void main(){float x=abs(u.x),y=u.y;vec3 col;
 if(f.x<.5){float e=smoothstep(0.,.16,y)*smoothstep(1.,.86,y);col=(c.rgb*(exp(-x*6.5)*.5+exp(-x*x*70.))+vec3(1.)*exp(-x*x*260.)*1.6)*e*smoothstep(1.,.6,x);}
 else if(f.x<1.5){float w=mix(.5,.1,pow(y,.7)),r=x/w,g=n(vec2(u.x*3.+f.y,y*7.-time*16.)),b=exp(-r*r*1.7)*pow(1.-y,1.6);
 float d=pow(.5+.5*cos(y*34.),5.)*exp(-r*r*7.)*exp(-y*3.6);col=c.rgb*b*(.55+.8*g)+mix(c.rgb,vec3(1.3),.75)*(exp(-r*r*8.)*exp(-y*5.5)*1.7+d*.9);col*=smoothstep(1.,.75,x);}
+else if(f.x>2.5){col=c.rgb*(exp(-x*x*5.)+exp(-x*x*60.)*.6)*mix(f.y,1.,y)*smoothstep(1.,.8,x);}
 else{col=mix(c.rgb,vec3(1.,.95,.85)*max(c.r,c.b),y*.6)*exp(-x*x*7.)*pow(y,1.6)*smoothstep(1.,.93,y);}
 gl_FragColor=vec4(col*c.a,0.);
 #include <colorspace_fragment>
@@ -68,6 +69,11 @@ export const createFx = (scene, { lite }) => {
   const lay = (kind, px, py, pz, dx, dy, dz, len, w, r, g, b, a, seed = 0) => { if (ns >= STRIPS) return; const i = ns * 4; bPos.array[i] = px; bPos.array[i + 1] = py; bPos.array[i + 2] = pz; bPos.array[i + 3] = len; bDir.array[i] = dx; bDir.array[i + 1] = dy; bDir.array[i + 2] = dz; bDir.array[i + 3] = w; bCol.array[i] = r; bCol.array[i + 1] = g; bCol.array[i + 2] = b; bCol.array[i + 3] = a; bInf.array[ns * 2] = kind; bInf.array[ns * 2 + 1] = seed; ns++ }
   // 🔥 Engine flame from a nozzle. dir points the way the exhaust goes
   const flame = (pos, dir, len, width, color, power = 1.6) => { C.set(color).multiplyScalar(power); lay(STRIP.flame, pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, len, width, C.r, C.g, C.b, 1, pos.x % 7) }
+  // 🌠 A ribbon through past positions [{p, a}], oldest first. Each piece fades into the next
+  const trail = (pts, width, color, power = 1) => { C.set(color).multiplyScalar(power); const n = pts.length - 1; for (let i = 0; i < n; i++) { const a = pts[i].p, b = pts[i + 1].p, x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, L = Math.hypot(x, y, z); if (L < .01 || L > 400) continue; const k = (i + 1) / n * pts[i + 1].a, was = i / n * pts[i].a; if (k < .01) continue; lay(STRIP.trail, a.x, a.y, a.z, x / L, y / L, z / L, L, width * (.35 + .65 * (i + 1) / n), C.r * k, C.g * k, C.b * k, 1, Math.min(1, was / k)) } }
+  // 💫 The line of light a ship leaves as it drops out of a jump
+  const rays = [], streak = (from, to, width, color, life = .5) => rays.push({ pts: [{ p: from.clone(), a: 0 }, { p: from.clone().lerp(to, .5), a: .6 }, { p: to.clone(), a: 1 }], width, color, life, t: life })
+  const drawRays = dt => { for (let i = rays.length - 1; i >= 0; i--) { const r = rays[i]; r.t -= dt; if (r.t <= 0) { rays.splice(i, 1); continue } const k = r.t / r.life; trail(r.pts, r.width * k, r.color, 3.2 * k) } }
   const B = V(), M = new THREE.Matrix4(), S = V()
   const drawBolts = bolts => bolts.forEach(b => { B.copy(b.v).normalize(); const L = Math.min(b.gone ?? 99, b.len * (b.foe ? 1.5 : 2.6)), w = b.w * (b.foe ? 2.6 : 3.1); lay(STRIP.bolt, b.p.x - B.x * L, b.p.y - B.y * L, b.p.z - B.z * L, B.x, B.y, B.z, L, w, b.color.r, b.color.g, b.color.b, 1); if (flash.length < 150) flash.push([b.p.x - B.x * 2, b.p.y - B.y * 2, b.p.z - B.z * 2, b.w * (b.foe ? 5.5 : 3.4), b.color.r * .8, b.color.g * .8, b.color.b * .8, .8, KIND.glow]) })
 
@@ -100,7 +106,7 @@ export const createFx = (scene, { lite }) => {
       if (p.v) { p.p.addScaledVector(p.v, dt); p.drag && p.v.multiplyScalar(Math.exp(-p.drag * dt)) }
     }
     for (const s of lamps) { s.t = Math.max(0, s.t - dt); s.l.intensity = s.k * (s.t / s.life) ** 2 }
-    stripMesh.material.uniforms.time.value += dt
+    stripMesh.material.uniforms.time.value += dt; drawRays(dt)
     let n = 0
     for (const p of live) {
       const k = p.t / p.life, j = n * 4
@@ -118,6 +124,6 @@ export const createFx = (scene, { lite }) => {
   }
   // ☀️ Smoke is shaded by the sun, in the eye's own frame
   const setSun = (dir, color, view) => { mesh.material.uniforms.sun.value.copy(dir).transformDirection(view); mesh.material.uniforms.sunCol.value.copy(color) }
-  const clear = () => { lamps.forEach(s => { s.t = 0 }); live.length = flash.length = chunks.length = 0 }
-  return Object.freeze({ spawn, glow, sparks, explode, flame, light, setSun, drawBolts, update, clear, lookQuat, count: () => live.length })
+  const clear = () => { lamps.forEach(s => { s.t = 0 }); live.length = flash.length = chunks.length = rays.length = 0 }
+  return Object.freeze({ spawn, glow, sparks, explode, flame, trail, streak, light, setSun, drawBolts, update, clear, lookQuat, count: () => live.length })
 }

@@ -25,7 +25,7 @@ export const TIERS = Object.freeze([
         waves: [[['hornet', 4]], [['hornet', 6]], [['talon', 2], ['hornet', 4]]] },
       { type: 'waves', objective: 'Break the second wave', protect: true, tip: 'Shoot down 3 waves. The last one is a Bulwark gunship, so save missiles.',
         say: say([V, 'Guns are at sixty percent. Talons inbound, flying in pairs.'], [E, 'Lock on and use a missile. I have been looking forward to the missiles.']),
-        guns: true, waves: [[['talon', 4]], [['talon', 3], ['hornet', 6]], [['bulwark', 1], ['hornet', 3]]] },
+        guns: true, waves: [[['talon', 4]], [['talonace', 1], ['talon', 1], ['hornet', 6]], [['bulwark', 1], ['hornet', 3]]] },
     ],
     outro: say([V, 'Station guns are up. That was good flying.'], [E, 'Commander, the swarm was a screen. I hear something behind it. It is not a transmission, Rook. It is a countdown.']),
   },
@@ -52,7 +52,7 @@ export const TIERS = Object.freeze([
     stages: [
       { type: 'canyon', objective: 'Destroy the relay pylons', targets: 3, tip: 'Stay low in the canyon and destroy 3 gold pylons.',
         say: say([E, 'Keep below the canyon rim. Above it, the flak will find us.'], [V, 'Three pylons. Follow the canyon and it will take you past every one.']),
-        waves: { 1: [['wraith', 2]], 2: [['wraith', 3]] } },
+        waves: { 1: [['wraith', 2]], 2: [['wraithace', 1], ['wraith', 1]] } },
     ],
     outro: say([E, 'Relay is down. The gate has lost a third of its power.'], [P, 'Small light. You brought it back to me.'], [E, 'Rook. It was not talking to you.']),
   },
@@ -65,7 +65,7 @@ export const TIERS = Object.freeze([
     stages: [
       { type: 'waves', objective: 'Survive the ambush', tip: 'Shoot down 3 waves. Radar is out, so look for them.',
         say: say([E, 'Sensors are jammed. I am sorry, Rook. I am as blind as you are.'], [V, 'Those wrecks are ours. I knew people on every one of them.']),
-        waves: [[['sickle', 4]], [['marauder', 2], ['sickle', 3]], [['marauder', 3]]] },
+        waves: [[['sickle', 4]], [['marauder', 2], ['sickle', 3]], [['sickleace', 1], ['marauder', 2]]] },
       { type: 'boss', objective: 'Defeat the Reaper', kind: 'reaper', tip: 'Dodge its missiles and keep firing.',
         say: say([E, 'One contact. It is flying Academy patterns. Haven Academy patterns.'], [V, 'I know that turn. I taught with the man who invented it. Dane?'], [M, 'Peregrine. I cannot stop my hands. Do not let me win.']) },
     ],
@@ -80,7 +80,7 @@ export const TIERS = Object.freeze([
     stages: [
       { type: 'waves', objective: 'Break the picket line', tip: 'Shoot down 2 waves of heavy fighters.',
         say: say([V, 'Codes worked. They think you are one of theirs. That will last about four more seconds.'], [E, 'Three. Two. They know.']),
-        waves: [[['hammerhead', 1], ['talon', 3]], [['ripsaw', 2]]] },
+        waves: [[['hammerhead', 1], ['talonace', 2], ['talon', 1]], [['ripsaw', 2]]] },
       { type: 'targets', objective: 'Destroy the shield generators', kind: 'generator', escort: [['talon', 3]], every: 24, tip: 'Destroy the 4 gold generators on the upper deck.',
         say: say([E, 'The Sovereign. Six hundred metres of bad intentions. Its shields run on four generators, along the upper deck.']) },
       { type: 'targets', objective: 'Destroy the command bridge', kind: 'bridge', escort: [['bulwark', 1]], every: 60, tip: 'Put everything you have into the gold tower.',

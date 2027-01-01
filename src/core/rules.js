@@ -2,20 +2,29 @@
 const f = Object.freeze
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 
-export const newVitals = () => f({ shield: 100, hull: 100, energy: 100, missiles: 12, emp: 3, calm: 99 })
+// ⚡ Power goes where you send it. Every gain costs something elsewhere
+export const POWER = f({
+  even: f({ label: 'Even', speed: 1, rate: 1, dmg: 1, regen: 1, wait: 1, charge: 1 }),
+  engines: f({ label: 'Engines', speed: 1.18, rate: 1.15, dmg: .85, regen: .5, wait: 1, charge: 1.7 }),
+  guns: f({ label: 'Guns', speed: .92, rate: .8, dmg: 1.25, regen: .5, wait: 1, charge: .8 }),
+  shields: f({ label: 'Shields', speed: .92, rate: 1.15, dmg: .85, regen: 2.2, wait: .5, charge: .8 }),
+})
+export const nextPower = p => { const ks = Object.keys(POWER); return ks[(ks.indexOf(p) + 1) % ks.length] }
+
+export const newVitals = ({ rack = 12, emp = 3 } = {}) => f({ shield: 100, hull: 100, energy: 100, missiles: rack, emp, calm: 99 })
 export const alive = v => v.hull > 0
 
 // 🛡 Shields soak first, the remainder reaches the hull
-export const hurt = (v, dmg) => {
+export const hurt = (v, dmg, plating = 1) => {
   const soak = Math.min(v.shield, dmg)
-  return f({ ...v, shield: v.shield - soak, hull: clamp(v.hull - (dmg - soak), 0, 100), calm: 0 })
+  return f({ ...v, shield: v.shield - soak, hull: clamp(v.hull - (dmg - soak) * plating, 0, 100), calm: 0 })
 }
 // 🔋 Shields return after three quiet seconds; energy drains on boost
-export const tick = (v, dt, { boosting = false, firing = false } = {}) => f({
+export const tick = (v, dt, { boosting = false, firing = false, power = POWER.even, wait = 1, tank = 1 } = {}) => f({
   ...v,
   calm: v.calm + dt,
-  shield: v.calm > 3 ? clamp(v.shield + 13 * dt, 0, 100) : v.shield,
-  energy: clamp(v.energy + (boosting ? -24 : firing ? -4 : 15) * dt, 0, 100),
+  shield: v.calm > 3 * wait * power.wait ? clamp(v.shield + 13 * power.regen * dt, 0, 100) : v.shield,
+  energy: clamp(v.energy + (boosting ? -24 * tank : firing ? -4 : 15 * power.charge) * dt, 0, 100),
 })
 export const spend = (v, key, n = 1) => (v[key] >= n ? f({ ...v, [key]: v[key] - n }) : v)
 export const PICKUPS = f({
@@ -23,7 +32,7 @@ export const PICKUPS = f({
   pickup_missile: v => f({ ...v, missiles: Math.min(24, v.missiles + 6) }),
   pickup_emp: v => f({ ...v, emp: Math.min(5, v.emp + 1) }),
 })
-export const resupply = v => f({ ...v, shield: 100, hull: clamp(v.hull + 50, 0, 100), energy: 100, missiles: Math.max(v.missiles, 12), emp: Math.max(v.emp, 3), calm: 99 })
+export const resupply = (v, { rack = 12, emp = 3 } = {}) => f({ ...v, shield: 100, hull: clamp(v.hull + 50, 0, 100), energy: 100, missiles: Math.max(v.missiles, rack), emp: Math.max(v.emp, emp), calm: 99 })
 
 // 🏆 Kills inside four seconds of each other raise the multiplier, up to x8
 export const newScore = () => f({ points: 0, kills: 0, combo: 1, best: 1, since: 99, shots: 0, hits: 0 })

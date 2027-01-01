@@ -45,6 +45,11 @@ export const createStage = (canvas, { lite }) => {
   dome.renderOrder = -100; dome.frustumCulled = false
   sky.add(dome); scene.add(sky, sun, sun.target, hemi)
 
+  // ☀️ A headset gets no lens flare or bloom, so the sun carries its own glare there. Hulls and struts cover it, as they should
+  const glare = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color('#fff') } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u;void main(){u=position.xy*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform vec3 c;varying vec2 u;void main(){float r=length(u),a=atan(u.y,u.x),e=smoothstep(1.,.2,r),s=pow(abs(cos(a*3.+.4)),60.)*exp(-r*3.4)*.5+pow(abs(cos(a*5.-.7)),90.)*exp(-r*5.)*.35;gl_FragColor=vec4((c*(exp(-r*7.)*.8+exp(-r*2.6)*.22+s)+vec3(1.)*exp(-r*r*420.)*1.6)*e,1.);}' }))
+  glare.scale.setScalar(4200); glare.renderOrder = -90; glare.frustumCulled = false; glare.visible = false; sky.add(glare)
+
   // ✨ Bloom is desktop only. Composers cannot render to a headset
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: lite ? 0 : 4 })
   const composer = new EffectComposer(renderer, target)
@@ -92,13 +97,13 @@ float d=smoothstep(-.25,.7,dot(m,s));gl_FragColor=vec4(c*smoothstep(0.,.27,f)*po
       if (p.air) { const a = new THREE.Mesh(sphere, air(p.air)); a.material.uniforms.s.value.copy(dir); a.scale.setScalar(p.r * 1.035); a.position.copy(ball.position); a.renderOrder = ball.renderOrder + 1; planetGroup.add(a) }
     })
     still.env?.dispose(); still.env = pmrem.fromEquirectangular(pano); scene.environment = still.env.texture; scene.environmentIntensity = env.fill ?? 1
-    sun.color.set(env.sun.color); sun.intensity = env.sun.power; still.dir = dir; still.sun = new THREE.Vector3(...env.sun.dir).normalize(); grade.uniforms.tint.value.set(env.sun.color)
+    sun.color.set(env.sun.color); sun.intensity = env.sun.power; still.dir = dir; still.sun = new THREE.Vector3(...env.sun.dir).normalize(); grade.uniforms.tint.value.set(env.sun.color); glare.material.uniforms.c.value.set(env.sun.color); glare.position.copy(still.sun).multiplyScalar(4000); glare.lookAt(sky.position)
     hemi.color.set(env.ambient[0]); hemi.groundColor.set(env.ambient[1]); hemi.intensity = env.ambient[2]
     scene.fog = env.fog ? new THREE.FogExp2(env.fog[0], env.fog[1]) : null
   }
   const P = new THREE.Vector3(), F = new THREE.Vector3()
   const update = (pos, dt, { rush = 0 } = {}) => {
-    sky.position.copy(pos); planetGroup.position.copy(pos).multiplyScalar(-.16)
+    glare.visible = renderer.xr.isPresenting; sky.position.copy(pos); planetGroup.position.copy(pos).multiplyScalar(-.16)
     planetGroup.children.forEach(b => b.material.isMeshStandardMaterial && (b.rotation.y += dt * .004))
     if (still.dir) { sun.position.copy(pos).addScaledVector(still.dir, 500); sun.target.position.copy(pos) }
     camera.getWorldPosition(P); fill.position.copy(P).y += 14; fill.target.position.copy(pos); fill.target.updateMatrixWorld()

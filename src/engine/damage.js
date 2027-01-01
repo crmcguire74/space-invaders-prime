@@ -37,7 +37,9 @@ float hot=exp(-d*d*5.)*k*k,ring=smoothstep(.22,0.,abs(d-t*2.4))*k,all=k*.05;vec3
 
   // ✴️ Sparks that jump out of the cockpit panels
   const N = 48, bits = Array.from({ length: N }, () => ({ p: V(0, -99, 0), v: V(), t: 0 })), pos = new THREE.BufferAttribute(new Float32Array(N * 3), 3)
-  const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', pos), new THREE.PointsMaterial({ color: new THREE.Color(3, 1.7, .7), size: .011, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); points.frustumCulled = false; cockpit.add(points)
+  // Round, soft sparks that shrink with the cockpit, so they stay small in a headset
+  const ember = (() => { const c = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), g = c.getContext('2d'), a = g.createRadialGradient(16, 16, 0, 16, 16, 16); a.addColorStop(0, '#fff'); a.addColorStop(.35, 'rgba(255,255,255,.7)'); a.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = a; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c) })()
+  const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', pos), new THREE.PointsMaterial({ color: new THREE.Color(3, 1.7, .7), size: .014, map: ember, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); points.onBeforeRender = () => { points.material.size = .014 * cockpit.scale.x * (cockpit.scale.x < 1 ? .7 : 1) }; points.frustumCulled = false; cockpit.add(points)
   let next = 0, leak = 0, spit = 0
   const spray = n => { const at = pick(PANELS); for (let i = 0; i < n; i++) { const b = bits[next++ % N]; b.p.set(...at); b.v.copy(onSphere(rand(.2, 1.1))); b.v.z = Math.abs(b.v.z) * .5; b.t = rand(.25, .7) } }
 

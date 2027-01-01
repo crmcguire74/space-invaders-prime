@@ -16,6 +16,7 @@ import { createGame } from './game/game.js'
 import { TIERS, PROLOGUE, CODA } from './data/tiers.js'
 import { linesFor, ALWAYS } from './data/script.js'
 import { HOMECOMING } from './data/barks.js'
+import { offers, backfill, fitted, REFITS } from './data/refits.js'
 import { DIFFICULTY } from './data/fleet.js'
 import { clockText, unlock, record, rank } from './core/rules.js'
 import { V } from './core/math.js'
@@ -25,7 +26,7 @@ const $ = s => document.querySelector(s), ua = navigator.userAgent, touchy = mat
 const lite = /Android|iPhone|iPad|Quest|OculusBrowser|Pico/i.test(ua) || (touchy && innerWidth < 1100)
 
 // 💾 Saved progress and settings are replaced, never edited in place
-const KEY = 'sip-save-1', FRESH = Object.freeze({ unlocked: 0, best: {}, difficulty: 'pilot', music: .55, sfx: .8, voice: true, invert: false, view: 'cockpit', quality: 'high', seat: 'normal', comfort: true, hints: true, trained: false })
+const KEY = 'sip-save-1', FRESH = Object.freeze({ unlocked: 0, best: {}, difficulty: 'pilot', music: .55, sfx: .8, voice: true, invert: false, view: 'cockpit', quality: 'high', seat: 'normal', comfort: true, hints: true, trained: false, refits: {} })
 const readSave = () => { try { return Object.freeze({ ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }) } catch { return FRESH } }
 let save = readSave(); const store = next => { save = Object.freeze({ ...save, ...next }); try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private mode: progress lasts for this visit */ } applySettings() }
 
@@ -37,11 +38,14 @@ const SEATS = { snug: .5, normal: .58, roomy: .7 }, seat = () => hud?.headset(!!
 const applySettings = () => { seat(); audio.set({ music: save.music, sfx: save.sfx, voice: save.voice }); input.opts.invert = save.invert; if (game) { game.G.comfort = save.comfort } stage.quality.set(save.quality) }
 
 // 📋 Screens
-const CONTROLS = touchy ? [['Left stick', 'steer'], ['Fire', 'lasers'], ['Missile', 'homing missile, aim first'], ['EMP', 'clears enemy shots'], ['Boost', 'go faster'], ['View', 'first or third person']]
-  : [['Mouse', 'steer'], ['Left click', 'lasers'], ['Right click or F', 'missile'], ['E', 'EMP, clears enemy shots'], ['Shift', 'boost'], ['W and S', 'speed up, slow down'], ['A and D', 'roll'], ['C', 'first or third person'], ['T', 'next target'], ['H', 'show or hide key hints'], ['Esc', 'pause']]
-const VR_CONTROLS = [['Right thumbstick', 'steer'], ['Right trigger', 'lasers'], ['Left trigger', 'missile'], ['A', 'EMP'], ['Either grip', 'boost'], ['Left thumbstick', 'speed and roll'], ['X', 'pause']]
+const CONTROLS = touchy ? [['Left stick', 'steer'], ['Fire', 'lasers'], ['Missile', 'homing missile, aim first'], ['EMP', 'clears enemy shots'], ['Boost', 'go faster'], ['View', 'first or third person'], ['Power', 'engines, guns, shields or even']]
+  : [['Mouse', 'steer'], ['Left click', 'lasers'], ['Right click or F', 'missile'], ['E', 'EMP, clears enemy shots'], ['Shift', 'boost'], ['W and S', 'speed up, slow down'], ['A and D', 'roll'], ['C', 'first or third person'], ['1, 2, 3', 'power to engines, guns, shields'], ['4', 'even power'], ['T', 'next target'], ['H', 'show or hide key hints'], ['Esc', 'pause']]
+const VR_CONTROLS = [['Right thumbstick', 'steer'], ['Right trigger', 'lasers'], ['Left trigger', 'missile'], ['A', 'EMP'], ['Either grip', 'boost'], ['Left thumbstick', 'speed and roll'], ['Y', 'shift power'], ['X', 'pause']]
 const VIEWS = [['cockpit', 'First person', 'Inside the cockpit'], ['chase', 'Third person', 'Behind the ship']], viewName = v => VIEWS.find(([k]) => k === v)?.[1] ?? 'First person'
 const viewChoice = () => (xr?.session ? null : { label: 'How do you want to fly?', options: VIEWS.map(([k, label, note]) => ({ id: 'view-' + k, label, note, on: save.view === k })) })
+// 🔧 One upgrade per finished tier
+const refitChoice = i => (i > 5 ? null : { label: 'Upgrade the Peregrine: pick one', options: offers(save.refits, i).map(r => ({ id: 'fit-' + r.id, label: r.label, note: r.note, on: save.refits[i] === r.id })) })
+const fittedText = i => { const ids = fitted(save.refits, i); return ids.length ? [`Fitted: ${REFITS.filter(r => ids.includes(r.id)).map(r => r.label.toLowerCase()).join(', ')}.`] : [] }
 const goalsOf = i => TIERS[i].stages.filter(s => s.type !== 'training').map(s => [s.objective, s.tip])
 const keysNow = () => (xr?.session ? VR_CONTROLS : CONTROLS)
 const vrItem = () => (vrOk && !xr?.session ? [{ id: 'vr', label: 'Enter VR', flatOnly: true }] : [])
@@ -50,11 +54,11 @@ const SCREENS = {
   prologue: () => ({ kicker: 'Haven Fleet, emergency channel', title: 'Commander Voss', body: PROLOGUE.map(l => l.text), items: [{ id: 'go-0', label: 'Get to the ship' }] }),
   plan: () => ({ kicker: 'Flight plan', title: 'Seven tiers, one countdown', plan: TIERS.map((t, i) => ({ id: 'go-' + i, label: t.name, time: 'T-' + clockText(t.clock).slice(0, 2), note: save.best[t.id] ? `Best ${save.best[t.id].toLocaleString('en-US')}` : i > save.unlocked ? 'Locked' : t.place, locked: i > save.unlocked })), items: [{ id: 'title', label: 'Back' }], flat: true }),
   settings: () => ({ title: 'Settings', flat: true, items: [{ id: 'set-difficulty', label: 'Difficulty', note: DIFFICULTY[save.difficulty].label }, { id: 'set-music', label: 'Music', note: pct(save.music) }, { id: 'set-sfx', label: 'Effects', note: pct(save.sfx) }, { id: 'set-voice', label: 'Radio voices', note: save.voice ? 'On' : 'Off' }, { id: 'set-invert', label: 'Pitch', note: save.invert ? 'Flight stick: pull back to climb' : 'Point where you want to go' }, { id: 'set-view', label: 'View', note: viewName(save.view) }, { id: 'set-hints', label: 'Key hints in flight', note: save.hints ? 'On' : 'Off' }, { id: 'set-trained', label: 'Flight training', note: save.trained ? 'Skip it' : 'Play it before tier 1' }, { id: 'set-quality', label: 'Graphics', note: save.quality === 'low' ? 'Fast' : 'High' }, { id: 'set-seat', label: 'VR cockpit size', note: { snug: 'Snug', normal: 'True to life', roomy: 'Roomy' }[save.seat] }, { id: 'set-comfort', label: 'VR comfort turning', note: save.comfort ? 'On' : 'Off' }, { id: 'back', label: 'Done' }] }),
-  briefing: i => { const t = TIERS[i]; return { kicker: `Tier ${i + 1} of 7, T-${clockText(t.clock)}`, title: t.name, body: [t.brief], goals: goalsOf(i), choice: viewChoice(), items: [{ id: 'fly', label: 'Launch', note: i === 0 && !save.trained ? 'Starts with a one-minute flight training' : '' }, ...(i === 0 ? [save.trained ? { id: 'train', label: 'Flight training' } : { id: 'straight', label: 'Skip training' }] : []), { id: 'title', label: 'Title screen' }], keys: keysNow() } },
+  briefing: i => { const t = TIERS[i]; return { kicker: `Tier ${i + 1} of 7, T-${clockText(t.clock)}`, title: t.name, body: [t.brief, ...fittedText(i)], goals: goalsOf(i), choice: viewChoice(), items: [{ id: 'fly', label: 'Launch', note: i === 0 && !save.trained ? 'Starts with a one-minute flight training' : '' }, ...(i === 0 ? [save.trained ? { id: 'train', label: 'Flight training' } : { id: 'straight', label: 'Skip training' }] : []), { id: 'title', label: 'Title screen' }], keys: keysNow() } },
   loading: i => ({ kicker: TIERS[i] ? `Tier ${i + 1} of 7` : 'Loading', title: TIERS[i]?.name ?? 'Stand by', body: ['Bringing the system online.'], loading: .15 }),
   pause: () => ({ title: 'Paused', body: [`${game.G.objective}. ${game.G.tip}`], choice: viewChoice(), items: [{ id: 'unpause', label: 'Resume' }, ...(game.G.mission?.skip ? [{ id: 'skip', label: 'Skip training' }] : []), { id: 'retry', label: 'Restart this section' }, { id: 'settings', label: 'Settings' }, ...(xr?.session ? [{ id: 'recenter', label: 'Recentre view' }, { id: 'leavevr', label: 'Leave VR' }] : vrItem()), { id: 'title', label: 'Quit to title' }], keys: keysNow() }),
   dead: why => ({ kicker: TIERS[game.G.tier].name, title: why, body: [`You restart from: ${game.G.objective}.`], stats: stats(), items: [{ id: 'retry', label: 'Try again' }, { id: 'title', label: 'Title screen' }] }),
-  clear: i => ({ kicker: `Tier ${i + 1} of 7 complete`, title: `${TIERS[i].name} cleared`, body: TIERS[i].outro.map(l => `${speaker(l.who)}: ${l.text}`), stats: [['Rank', rank(game.G.score)], ...stats()], items: [{ id: 'next', label: i < 6 ? `Next: ${TIERS[i + 1].name}` : 'Go home' }] }),
+  clear: i => ({ kicker: `Tier ${i + 1} of 7 complete`, title: `${TIERS[i].name} cleared`, body: TIERS[i].outro.map(l => `${speaker(l.who)}: ${l.text}`), stats: [['Rank', rank(game.G.score)], ...stats()], choice: refitChoice(i), items: [{ id: 'next', label: i < 6 ? `Next: ${TIERS[i + 1].name}` : 'Go home' }] }),
   ending: () => ({ kicker: 'T-00:00', title: 'Haven dawn', body: CODA, stats: stats(), items: [{ id: 'title', label: 'Title screen' }] }),
 }
 const pct = v => (v === 0 ? 'Off' : Math.round(v * 100) + '%'), stats = () => { const s = game.G.score; return [['Score', s.points.toLocaleString('en-US')], ['Kills', s.kills], ['Accuracy', (s.shots ? Math.min(100, Math.round(s.hits / s.shots * 100)) : 0) + '%']] }
@@ -72,7 +76,7 @@ const coach = c => {
   el.classList.toggle('chase', game.G.view === 'chase')
   if (c?.keys) el.querySelector('i b').style.width = Math.min(1, c.k ?? 0) * 100 + '%'
 }
-const HINTS = [['Mouse', 'steer'], ['Click', 'lasers'], ['Right click', 'missile'], ['E', 'EMP'], ['Shift', 'boost'], ['C', () => (game.G.view === 'chase' ? 'first person' : 'third person')], ['Esc', 'pause'], ['H', 'hide']]
+const HINTS = [['Mouse', 'steer'], ['Click', 'lasers'], ['Right click', 'missile'], ['E', 'EMP'], ['Shift', 'boost'], ['1 2 3 4', 'power'], ['C', () => (game.G.view === 'chase' ? 'first person' : 'third person')], ['Esc', 'pause'], ['H', 'hide']]
 const hints = () => { const el = $('#hints'); el.hidden = touchy || !!xr?.session || !save.hints; el.innerHTML = HINTS.map(([k, v]) => `<span><kbd>${k}</kbd>${typeof v === 'function' ? v() : v}</span>`).join('') }
 // 🗣 Reads lines aloud behind a menu. Any screen change stops it
 let telling = 0
@@ -80,7 +84,7 @@ const narrate = async (lines, wait = 500) => { const id = ++telling; await nap(w
 
 // 🔀 Flow
 const toTitle = async () => { mode = 'busy'; audio.hush(); audio.engine(0); fade(true); await nap(450); const t = TIERS[0]; await game.loadSet(t.env, 'station', ['station', 'peregrine'], [-60, 10, 260]); game.G.active = false; game.G.parked = true; game.G.view = 'free'; game.G.score = { ...game.G.score, points: 0, kills: 0, shots: 0, hits: 0 }; audio.setSong({ root: 45, bpm: 96, mood: 0 }); mode = 'title'; show('title'); fade(false) }
-const toBriefing = async i => { mode = 'busy'; audio.hush(); fade(true); show('loading', i); await nap(350); await game.load(i); menu.progress(1); game.G.parked = true; game.G.view = 'free'; game.rearm(); audio.preload([...ALWAYS, ...linesFor(i)]); audio.setSong({ ...TIERS[i].music, bpm: 100 }); mode = 'briefing'; pending = i; show('briefing', i); fade(false) }
+const toBriefing = async i => { store({ refits: backfill(save.refits, i) }); game.refit(fitted(save.refits, i)); mode = 'busy'; audio.hush(); fade(true); show('loading', i); await nap(350); await game.load(i); menu.progress(1); game.G.parked = true; game.G.view = 'free'; game.rearm(); audio.preload([...ALWAYS, ...linesFor(i)]); audio.setSong({ ...TIERS[i].music, bpm: 100 }); mode = 'briefing'; pending = i; show('briefing', i); fade(false) }
 const takeOff = (stageIdx = 0) => { game.G.parked = false; game.G.view = xr?.session ? 'cockpit' : save.view; input.flush(); hide(); mode = 'play'; game.begin(stageIdx, { fresh: true }) }
 const pause = () => { if (mode !== 'play' || !game.G.active) return; mode = 'pause'; back = 'pause'; audio.engine(0); audio.hush(); show('pause') }
 const toEnding = async () => { mode = 'busy'; fade(true); await nap(600); await game.loadSet({ pano: 'haven_dawn', sun: { dir: [.1, .12, -1], color: '#ffd9a8', power: 3.6 }, ambient: ['#ffcfa0', '#2a3c60', .9], planets: [] }, 'sky', ['peregrine'], [0, 0, 0]); game.G.parked = true; game.G.view = 'free'; audio.setSong({ root: 48, bpm: 84, mood: 0 }); mode = 'ending'; show('ending'); fade(false); narrate(HOMECOMING, 6500) }
@@ -90,6 +94,7 @@ const act = async id => {
   if (mode === 'busy') return
   if (id.startsWith('set-')) { store(SETTERS[id.slice(4)]()); if (game.G.diff) game.G.diff = DIFFICULTY[save.difficulty]; return show('settings') }
   if (id.startsWith('view-')) { store({ view: id.slice(5) }); if (mode === 'pause') game.G.view = save.view; return show(...shown) }
+  if (id.startsWith('fit-')) { store({ refits: { ...save.refits, [pending]: id.slice(4) } }); return menu.show(SCREENS.clear(pending)) }
   if (id.startsWith('go-')) { game.newRun(save.difficulty); return toBriefing(+id.slice(3)) }
   return ({
     new: () => { audio.preload(ALWAYS); show('prologue'); narrate(PROLOGUE) }, resume: () => { game.newRun(save.difficulty); return toBriefing(Math.min(save.unlocked, 6)) }, plan: () => show('plan'), settings: () => { back = mode === 'pause' ? 'pause' : 'title'; show('settings') }, back: () => show(back), title: () => (mode === 'title' ? show('title') : toTitle()),
@@ -136,7 +141,7 @@ const boot = async () => {
     comms: l => { const c = $('#comms'); c.classList.toggle('on', !!l); if (l) { c.replaceChildren(Object.assign(document.createElement('b'), { textContent: speaker(l.who) }), l.text); c.firstChild.style.color = l.color } },
     buzz: (k, ms, hand) => { if (xr?.session) return xr.buzz(k, ms, hand); if (input.device() === 'pad') [...(navigator.getGamepads?.() ?? [])].find(Boolean)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k * .7, weakMagnitude: k }).catch(() => {}) },
     dead: why => { mode = 'dead'; setTimeout(() => { if (mode === 'dead') { game.G.view = 'cockpit'; show('dead', why) } }, 1500) },
-    clear: i => { pending = i; mode = 'clear'; store({ ...unlock(save, Math.min(6, i + 1)), ...record(save, TIERS[i].id, game.G.score.points), unlocked: Math.max(save.unlocked, Math.min(6, i + 1)) }); game.G.parked = false; audio.engine(0); show('clear', i); narrate(TIERS[i].outro, 900) },
+    clear: i => { pending = i; mode = 'clear'; store({ ...unlock(save, Math.min(6, i + 1)), ...record(save, TIERS[i].id, game.G.score.points), unlocked: Math.max(save.unlocked, Math.min(6, i + 1)), refits: i < 6 && !offers(save.refits, i).some(r => r.id === save.refits[i]) ? { ...save.refits, [i]: offers(save.refits, i)[0].id } : save.refits }); game.G.parked = false; audio.engine(0); show('clear', i); narrate(TIERS[i].outro, 900) },
     trained: () => store({ trained: true }),
     view: v => { store({ view: v }); hints() } } })
   game.G.rig.add(menu.panel)
