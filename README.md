@@ -27,14 +27,14 @@ Browsers only offer VR on `localhost` or HTTPS.
 
 | Action | Mouse and keyboard | Gamepad | VR controllers |
 | --- | --- | --- | --- |
-| Steer | Mouse or arrow keys | Left stick | Right stick |
+| Steer | Move the mouse, or arrow keys. Let go to fly straight | Left stick | Right stick |
 | Laser | Left click or Space | Right trigger or A | Right trigger |
 | Missile | Right click or F | Right bumper or X | Left trigger |
 | EMP | E | Y or left bumper | A |
 | Boost | Shift | Left trigger | Either grip |
 | Throttle | W and S | Right stick, up and down | Left stick, up and down |
 | Roll | A and D | Right stick, sideways | Left stick, sideways |
-| Next target | T | B | B |
+| Find: turn to an enemy. Press again for the next one | T | B | B |
 | Power to engines, guns, shields, or even | 1, 2, 3, 4 | D-pad left, up, right, down | Y steps through them |
 | First or third person | C | View | First person only |
 | Key hints | H | | |
@@ -44,6 +44,10 @@ Browsers only offer VR on `localhost` or HTTPS.
 Phones and tablets get on-screen controls.
 
 The first launch starts with a one-minute flight training that teaches each control and waits for you to do it. Replay or skip it from the tier 1 briefing, or under Settings. **Power.** Engines make you faster and refill energy sooner. Guns fire faster and hit harder. Shields come back sooner and quicker. Each one weakens the others.
+
+**Finding your way.** One big arrow points to what matters next: red for an enemy, gold for your goal. The line under the top of the sight says what to do about it. On the center screen you are the white arrow and up is straight ahead.
+
+**What you can shoot.** Everything marked red or gold. Asteroids and debris break apart too, and some hide supplies. Large wrecks, stations and the cruisers on the horizon cannot be destroyed. Rest the sight on something to see which it is.
 
 **Aces.** Red fighters with an energy shield over the hull. An EMP drops the shield at once. They roll away when you get behind them, and always leave supplies.
 

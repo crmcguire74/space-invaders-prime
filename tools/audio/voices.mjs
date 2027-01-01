@@ -13,6 +13,7 @@ const TAKES = [
   ['marrow-codes', 'MARROW', find('It let go', 'Tell Imani')], ['marrow-fight', 'MARROW', find('It is showing me', 'I can feel')], ['prime-all', 'THE PRIME', find('Small light. It', 'You are carrying', 'I remember every')],
   ['voss-all', 'VOSS', find('Twenty-two', 'We called it', 'In forty-seven', 'Hornets inbound', 'Guns are at', 'Station guns', 'Window is', 'Every ship', 'Dane died', 'Three pylons', 'Those wrecks', 'I know that turn', 'He did', 'Codes worked', 'Shields are down', 'Then I am', 'I can see', 'Rook, that is a one', 'Rook, the whole', 'ECHO, no', 'Good kill', 'That is how', 'Somebody is', 'Ringhold is', 'Peregrine? ')],
   ['echo-a', 'ECHO', find('Three waves', 'Lock on', 'Commander, the', 'Nav gates', 'The rubble', 'There is a flight', 'The cockpit was', 'Keep below', 'Relay is', 'Rook. It was', 'Sensors are', 'One contact', 'Three. Two', 'The Sovereign', 'Rook, I have been', 'That part', 'I would like', 'It is collapsing', 'The Commander', 'The gate is shut', 'So are we')],
+  ['echo-find', 'ECHO', find('Somebody behind')],
   ['echo-b', 'ECHO', find('I know this place', 'There it is', 'The eye opens', 'It is sealing', 'You asked', 'First, steering', 'Good. Now', 'Practice drones', 'Keep this one', 'Now the pulse', 'You can fly', 'Checks complete', 'Wave clear', 'That is the last', 'Nicely done', 'Another one', 'You are enjoying', 'Hull is', 'Rook, I would', 'Missile inbound', 'We are leaving', 'Rook. You are')],
 ]
 // 📻 One sound per speaker: Voss and Marrow are on the radio, ECHO is the cockpit, the Prime is not human

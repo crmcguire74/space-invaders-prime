@@ -38,16 +38,18 @@ const SEATS = { snug: .5, normal: .58, roomy: .7 }, seat = () => hud?.headset(!!
 const applySettings = () => { seat(); audio.set({ music: save.music, sfx: save.sfx, voice: save.voice }); input.opts.invert = save.invert; if (game) { game.G.comfort = save.comfort } stage.quality.set(save.quality) }
 
 // 📋 Screens
-const CONTROLS = touchy ? [['Left stick', 'steer'], ['Fire', 'lasers'], ['Missile', 'homing missile, aim first'], ['EMP', 'clears enemy shots'], ['Boost', 'go faster'], ['View', 'first or third person'], ['Power', 'engines, guns, shields or even']]
-  : [['Mouse', 'steer'], ['Left click', 'lasers'], ['Right click or F', 'missile'], ['E', 'EMP, clears enemy shots'], ['Shift', 'boost'], ['W and S', 'speed up, slow down'], ['A and D', 'roll'], ['C', 'first or third person'], ['1, 2, 3', 'power to engines, guns, shields'], ['4', 'even power'], ['T', 'next target'], ['H', 'show or hide key hints'], ['Esc', 'pause']]
-const VR_CONTROLS = [['Right thumbstick', 'steer'], ['Right trigger', 'lasers'], ['Left trigger', 'missile'], ['A', 'EMP'], ['Either grip', 'boost'], ['Left thumbstick', 'speed and roll'], ['Y', 'shift power'], ['X', 'pause']]
+const CONTROLS = touchy ? [['Left stick', 'steer'], ['Fire', 'lasers'], ['Missile', 'homing missile, aim first'], ['EMP', 'clears enemy shots'], ['Boost', 'go faster'], ['Find', 'turn to an enemy'], ['View', 'first or third person'], ['Power', 'engines, guns, shields or even']]
+  : [['Move the mouse', 'steer. Let go to fly straight'], ['T', 'find: turn to an enemy'], ['Left click', 'lasers'], ['Right click or F', 'missile'], ['E', 'EMP, clears enemy shots'], ['Shift', 'boost'], ['W and S', 'speed up, slow down'], ['A and D', 'roll'], ['C', 'first or third person'], ['1, 2, 3', 'power to engines, guns, shields'], ['4', 'even power'], ['H', 'show or hide key hints'], ['Esc', 'pause']]
+const VR_CONTROLS = [['Right thumbstick', 'steer'], ['B', 'find: turn to an enemy'], ['Right trigger', 'lasers'], ['Left trigger', 'missile'], ['A', 'EMP'], ['Either grip', 'boost'], ['Left thumbstick', 'speed and roll'], ['Y', 'shift power'], ['X', 'pause']]
+// 🎨 The same three colours everywhere
+const LEGEND = [['Red', 'enemy, shoot it'], ['Gold', 'your goal'], ['Big arrow', 'turn this way'], ['Small ring', 'aim here to hit']]
 const VIEWS = [['cockpit', 'First person', 'Inside the cockpit'], ['chase', 'Third person', 'Behind the ship']], viewName = v => VIEWS.find(([k]) => k === v)?.[1] ?? 'First person'
 const viewChoice = () => (xr?.session ? null : { label: 'How do you want to fly?', options: VIEWS.map(([k, label, note]) => ({ id: 'view-' + k, label, note, on: save.view === k })) })
 // 🔧 One upgrade per finished tier
 const refitChoice = i => (i > 5 ? null : { label: 'Upgrade the Peregrine: pick one', options: offers(save.refits, i).map(r => ({ id: 'fit-' + r.id, label: r.label, note: r.note, on: save.refits[i] === r.id })) })
 const fittedText = i => { const ids = fitted(save.refits, i); return ids.length ? [`Fitted: ${REFITS.filter(r => ids.includes(r.id)).map(r => r.label.toLowerCase()).join(', ')}.`] : [] }
 const goalsOf = i => TIERS[i].stages.filter(s => s.type !== 'training').map(s => [s.objective, s.tip])
-const keysNow = () => (xr?.session ? VR_CONTROLS : CONTROLS)
+const keysNow = () => [...LEGEND, ...(xr?.session ? VR_CONTROLS : CONTROLS)]
 const vrItem = () => (vrOk && !xr?.session ? [{ id: 'vr', label: 'Enter VR', flatOnly: true }] : [])
 const SCREENS = {
   title: () => ({ logo: true, body: ['Forty-seven minutes until the Crown Gate opens over Haven. One ship in the air.'], items: [...(save.unlocked > 0 ? [{ id: 'resume', label: 'Continue', note: TIERS[Math.min(save.unlocked, 6)].name }, { id: 'new', label: 'New game' }] : [{ id: 'new', label: 'Launch' }]), ...vrItem(), { id: 'plan', label: 'Flight plan' }, { id: 'settings', label: 'Settings' }] }),
@@ -63,8 +65,10 @@ const SCREENS = {
 }
 const pct = v => (v === 0 ? 'Off' : Math.round(v * 100) + '%'), stats = () => { const s = game.G.score; return [['Score', s.points.toLocaleString('en-US')], ['Kills', s.kills], ['Accuracy', (s.shots ? Math.min(100, Math.round(s.hits / s.shots * 100)) : 0) + '%']] }
 let back = 'title', shown = null
-const show = (name, arg) => { telling++; shown = [name, arg]; menu.show(SCREENS[name](arg)); menu.vr(!!xr?.session); hud?.show(false); document.body.classList.remove('playing'); $('#touch').hidden = true; $('#hints').hidden = true; coach(null); if (!touchy) ($('#menu .items .main') ?? menu.buttons()[0])?.focus({ preventScroll: true }) }
-const hide = () => { telling++; shown = null; menu.show(null); menu.vr(!!xr?.session); hud.show(true); document.body.classList.add('playing'); $('#touch').hidden = !touchy || !!xr?.session; hints() }
+const show = (name, arg) => { release(); telling++; shown = [name, arg]; menu.show(SCREENS[name](arg)); menu.vr(!!xr?.session); hud?.show(false); document.body.classList.remove('playing'); $('#touch').hidden = true; $('#hints').hidden = true; coach(null); if (!touchy) ($('#menu .items .main') ?? menu.buttons()[0])?.focus({ preventScroll: true }) }
+// 🖱 The pointer is held while flying, so it cannot run off the screen. Browsers that refuse still steer by movement
+const grab = () => { if (!touchy && !xr?.session && !document.pointerLockElement) try { $('#view').requestPointerLock?.()?.catch?.(() => {}) } catch { /* steering works without it */ } }, release = () => document.pointerLockElement && document.exitPointerLock()
+const hide = () => { grab(); telling++; shown = null; menu.show(null); menu.vr(!!xr?.session); hud.show(true); document.body.classList.add('playing'); $('#touch').hidden = !touchy || !!xr?.session; hints() }
 // 🎓 Training card and mission card, shown over the flight. The headset draws the same card on its own display
 const DEVICE = { mouse: 'mouse', bot: 'mouse', touch: 'touch', pad: 'pad', xr: 'xr' }
 let coachKey = ''
@@ -76,7 +80,7 @@ const coach = c => {
   el.classList.toggle('chase', game.G.view === 'chase')
   if (c?.keys) el.querySelector('i b').style.width = Math.min(1, c.k ?? 0) * 100 + '%'
 }
-const HINTS = [['Mouse', 'steer'], ['Click', 'lasers'], ['Right click', 'missile'], ['E', 'EMP'], ['Shift', 'boost'], ['1 2 3 4', 'power'], ['C', () => (game.G.view === 'chase' ? 'first person' : 'third person')], ['Esc', 'pause'], ['H', 'hide']]
+const HINTS = [['Mouse', 'steer'], ['T', 'find enemy'], ['Click', 'lasers'], ['Right click', 'missile'], ['E', 'EMP'], ['Shift', 'boost'], ['1 2 3 4', 'power'], ['C', () => (game.G.view === 'chase' ? 'first person' : 'third person')], ['Esc', 'pause'], ['H', 'hide']]
 const hints = () => { const el = $('#hints'); el.hidden = touchy || !!xr?.session || !save.hints; el.innerHTML = HINTS.map(([k, v]) => `<span><kbd>${k}</kbd>${typeof v === 'function' ? v() : v}</span>`).join('') }
 // 🗣 Reads lines aloud behind a menu. Any screen change stops it
 let telling = 0
@@ -105,6 +109,7 @@ const act = async id => {
 }
 addEventListener('keydown', e => { if (mode === 'pause' && e.code === 'Escape' && !e.repeat) { e.stopImmediatePropagation(); shown?.[0] === 'settings' ? show('pause') : act('unpause') } }, true)
 addEventListener('keydown', e => { if (e.code === 'KeyH' && mode === 'play' && !e.repeat) { store({ hints: !save.hints }); hints() } })
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play') pause() }); $('#view').addEventListener('pointerdown', () => mode === 'play' && grab())
 document.addEventListener('visibilitychange', () => document.hidden && pause()); addEventListener('blur', () => !window.__test && pause())
 addEventListener('pointerdown', () => audio.init(), { once: true }); addEventListener('keydown', () => audio.init(), { once: true })
 

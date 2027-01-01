@@ -98,6 +98,13 @@ export const createFx = (scene, { lite }) => {
     for (let i = 0; i < 26 * k; i++) spawn(KIND.spark, pos, { vel: onSphere(rand(r * 2, 50 + r * 9)).add(drift), size: rand(.6, 1.3) * (1 + r * .03), life: rand(.35, 1.5), color: core, power: 2.6, drag: 1.3 })
     for (let i = 0; i < 9 * k; i++) { const c = { p: pos.clone().add(onSphere(r * .3)), v: onSphere(rand(r, r * 4.5)).add(vel ? vel.clone().multiplyScalar(.5) : V()), q: new THREE.Quaternion().random(), ax: onSphere(1), w: rand(2, 8), s: rand(.05, .17) * r, t: rand(1.4, 3), hot: i < 4 && !lite, c: color, e: 0 }; chunks.length < CHUNKS ? chunks.push(c) : (chunks[Math.floor(rand(CHUNKS))] = c) }
   }
+  // 🪨 Rock and scrap break into dust and pieces, without fire
+  const shatter = (pos, r, color = '#8a7a68') => {
+    const k = lite ? .5 : 1, big = Math.min(r, 50)
+    for (let i = 0; i < 12 * k; i++) spawn(KIND.smoke, pos.clone().add(onSphere(rand(big * .6))), { vel: onSphere(rand(big * 1.2)), size: rand(big * .9, big * 2), grow: 2.2, life: rand(.7, 1.7), color, alpha: .55, drag: 1.5 })
+    spawn(KIND.ring, pos, { size: big * 1.4, grow: 3.4, life: .4, color: '#ffe0b8', power: 1.1, alpha: .6 }); sparks(pos, 12, '#ffd9a0', 90)
+    for (let i = 0; i < 14 * k; i++) { const c = { p: pos.clone().add(onSphere(big * .5)), v: onSphere(rand(big * .6, 20 + big * 2)), q: new THREE.Quaternion().random(), ax: onSphere(1), w: rand(1, 6), s: rand(.08, .24) * big, t: rand(1.6, 3.4), hot: false, c: color, e: 0 }; chunks.length < CHUNKS ? chunks.push(c) : (chunks[Math.floor(rand(CHUNKS))] = c) }
+  }
   const dq = new THREE.Quaternion()
   const update = dt => {
     for (let i = live.length - 1; i >= 0; i--) {
@@ -125,5 +132,5 @@ export const createFx = (scene, { lite }) => {
   // ☀️ Smoke is shaded by the sun, in the eye's own frame
   const setSun = (dir, color, view) => { mesh.material.uniforms.sun.value.copy(dir).transformDirection(view); mesh.material.uniforms.sunCol.value.copy(color) }
   const clear = () => { lamps.forEach(s => { s.t = 0 }); live.length = flash.length = chunks.length = rays.length = 0 }
-  return Object.freeze({ spawn, glow, sparks, explode, flame, trail, streak, light, setSun, drawBolts, update, clear, lookQuat, count: () => live.length })
+  return Object.freeze({ spawn, glow, sparks, explode, shatter, flame, trail, streak, light, setSun, drawBolts, update, clear, lookQuat, count: () => live.length })
 }

@@ -40,7 +40,7 @@ export const createHud = assets => {
   const wounds = Array.from({ length: 5 }, () => { const m = mk(wedge, RED, 0); m.material.blending = THREE.NormalBlending; m.position.z = -D; m.visible = false; group.add(m); return { m, t: 0, dir: V(), big: 1 } })
   // 🔲 Target markers
   const corner = (s, k) => [[s, s, s - k, s], [s, s, s, s - k]].flatMap(([a, b, c, d]) => [[a, b, c, d], [-a, b, -c, d], [a, -b, c, -d], [-a, -b, -c, -d]])
-  const geos = { box: strokes(corner(1, .45), .07), goal: strokes([[0, 1.25, 1.25, 0], [1.25, 0, 0, -1.25], [0, -1.25, -1.25, 0], [-1.25, 0, 0, 1.25]], .1), lock: strokes([...arc(1.35, 0, 6.283, 36), ...corner(1, .45)], .08), arrow: strokes([[-.5, -.35, .35, 0], [-.5, .35, .35, 0]], .14), lead: strokes([...arc(1, 0, 6.283, 18), [-.25, 0, .25, 0], [0, -.25, 0, .25]], .18) }
+  const geos = { box: strokes(corner(1, .45), .07), goal: strokes([[0, 1.25, 1.25, 0], [1.25, 0, 0, -1.25], [0, -1.25, -1.25, 0], [-1.25, 0, 0, 1.25]], .1), lock: strokes([...arc(1.35, 0, 6.283, 36), ...corner(1, .45)], .08), arrow: new THREE.ShapeGeometry(new THREE.Shape([[1, 0], [.1, .8], [.1, .34], [-.9, .34], [-.9, -.34], [.1, -.34], [.1, -.8]].map(([x, y]) => new THREE.Vector2(x, y)))), aim: strokes([...arc(1, 0, 6.283, 20)], .22), lead: strokes([...arc(1, 0, 6.283, 18), [-.25, 0, .25, 0], [0, -.25, 0, .25]], .18) }
   const marks = Array.from({ length: 22 }, () => { const m = mk(geos.box, CY, .9); m.visible = false; group.add(m); return m })
   // 📻 Comms panel, used in VR
   const comm = surface(1024, 200), commMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2 * 200 / 1024), new THREE.MeshBasicMaterial({ map: comm.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }))
@@ -97,30 +97,33 @@ export const createHud = assets => {
     if (s.warning && Math.floor(state.t * 3.2) % 2 === 0) { g.shadowColor = 'rgba(255,70,40,.8)'; text(g, s.warning, cx, s.chase ? 560 : 500, 26, RED, 'center', 700) }
     if (s.pop) { const k = Math.min(1, s.pop.t * 3), up = (1 - Math.min(1, (1.5 - s.pop.t) * 6)) * 14; g.globalAlpha = k; text(g, s.pop.pts, cx, 452 + up, 34, AMB, 'center', 700); text(g, s.pop.text, cx, 482 + up, 20, WHT, 'center', 600); g.globalAlpha = 1 }
     if (s.xr && s.coach) { const c = s.coach, w0 = 560, x = cx - w0 / 2, y = 150; g.shadowBlur = 0; g.fillStyle = 'rgba(2,10,16,.78)'; g.fillRect(x, y, w0, 150); g.fillStyle = AMB; g.fillRect(x, y + 146, w0 * clamp(c.k ?? 0), 4); text(g, c.title, cx, y + 32, 30, WHT, 'center', 700); if (c.keys) text(g, c.keys.xr ?? '', cx, y + 74, 28, AMB, 'center', 700); g.font = font(19, 500); wrap(g, c.tip, w0 - 50).slice(0, c.keys ? 1 : 3).forEach((l, i) => text(g, l, cx, y + (c.keys ? 114 : 76) + i * 25, 19, WHT, 'center', 500)) }
+    // 🧭 One plain sentence: what to do right now. And the name of whatever the sight rests on
+    const tell = s.guide?.text, busy = s.banner && s.bannerT > 0 || s.timer != null && s.timer < 8; if (tell && !s.coach && !busy) { const gp = s.xr ? 30 : 25; g.font = font(gp, 700); const tw = g.measureText(tell).width + 44; g.shadowBlur = 0; g.fillStyle = 'rgba(2,10,16,.66)'; g.fillRect(cx - tw / 2, 196, tw, 44); g.fillStyle = s.guide.gold ? '#ffd24a' : s.guide.at ? RED : CY; g.fillRect(cx - tw / 2, 196, 5, 44); text(g, tell, cx, 219, gp, WHT, 'center', 700); g.shadowBlur = 7 }
+    if (s.seen && !s.pop) text(g, s.seen, cx, 470, 20, 'rgba(234,252,255,.9)', 'center', 600)
     if (s.banner && !(s.xr && s.coach)) { g.globalAlpha = clamp(s.bannerT); text(g, s.banner.toUpperCase(), cx, 218, 32, WHT, 'center', 700); g.globalAlpha = 1 }
     main.t.needsUpdate = true
   }
   const frame = ({ g, w, h }, title) => { g.fillStyle = '#020a10'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(95,227,255,.35)'; g.lineWidth = 2; g.strokeRect(8, 8, w - 16, h - 16); text(g, title, 30, 40, 20, CY, 'left', 700); line(g, [[30, 58], [w - 30, 58]], 'rgba(95,227,255,.25)', 2) }
-  // 📡 Left screen
+  // 📡 Centre screen: where everything is. You are the white arrow, and up is straight ahead
   const drawRadar = s => {
-    const S = scr.L, { g, w, h } = S; frame(S, s.jam ? 'RADAR  JAMMED' : 'RADAR'); const cx = 190, cy = 196, R = 130
-    ;[1, .66, .33].forEach(k => { g.strokeStyle = 'rgba(95,227,255,.3)'; g.beginPath(); g.ellipse(cx, cy, R * k, R * k * .82, 0, 0, 6.3); g.stroke() }); line(g, [[cx - R, cy], [cx + R, cy]], 'rgba(95,227,255,.2)', 1); line(g, [[cx, cy - R * .82], [cx, cy + R * .82]], 'rgba(95,227,255,.2)', 1)
-    if (s.jam) { for (let i = 0; i < 90; i++) { const a = Math.random() * 6.3, r = Math.sqrt(Math.random()) * R; g.fillStyle = `rgba(200,160,255,${Math.random() * .7})`; g.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .82, 5, 2) } }
-    else s.blips.forEach(b => { const d = Math.hypot(b.x, b.z), k = Math.min(1, d / 1500) ** .6 * R / (d || 1), x = cx + b.x * k, y = cy + b.z * k * .82; line(g, [[x, y], [x, y - clamp(b.y / 400, -1, 1) * 26]], b.c, 1.5); g.fillStyle = b.c; const z = b.big ? 10 : 7; g.fillRect(x - z / 2, y - clamp(b.y / 400, -1, 1) * 26 - z / 2, z, z) })
-    g.fillStyle = WHT; g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx + 7, cy + 7); g.lineTo(cx - 7, cy + 7); g.fill()
-    ;[['SHIELD', s.vit.shield, CY], ['HULL', s.vit.hull, s.vit.hull < 35 ? RED : '#9dffb8'], ['ENERGY', s.vit.energy, AMB]].forEach(([n, v, c], i) => { const y = 92 + i * 82; text(g, n, 360, y, 18, DIM); text(g, `${Math.ceil(v)}%`, 612, y, 22, WHT, 'right'); bar(g, 360, y + 20, 252, 16, v / 100, c) }); S.t.needsUpdate = true
+    const S = scr.C, { g, w, h } = S, cx = w / 2, cy = 214, R = 138, n = s.blips.filter(b => b.c !== '#ffd24a').length, beat = .5 + .5 * Math.sin(state.t * 7); frame(S, s.jam ? 'RADAR JAMMED' : 'RADAR'); text(g, n ? `${n} ${n === 1 ? 'ENEMY' : 'ENEMIES'}` : 'CLEAR', w - 30, 40, 22, n ? RED : '#8dffae', 'right', 700)
+    g.fillStyle = 'rgba(127,233,255,.16)'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI / 2 - .62, -Math.PI / 2 + .62); g.closePath(); g.fill(); text(g, 'AHEAD', cx, cy - R + 20, 15, 'rgba(234,252,255,.75)', 'center', 700)
+    ;[1, .55].forEach(k => { g.strokeStyle = 'rgba(95,227,255,.4)'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R * k, 0, 6.3); g.stroke() })
+    if (s.jam) for (let i = 0; i < 90; i++) { const a = Math.random() * 6.3, r = Math.sqrt(Math.random()) * R; g.fillStyle = `rgba(200,160,255,${Math.random() * .6})`; g.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 6, 3) }
+    s.blips.filter(b => !s.jam || b.on).forEach(b => { const d = Math.hypot(b.x, b.z), k = Math.min(1, d / 1500) ** .6 * R / (d || 1), x = cx + b.x * k, y = cy + b.z * k, z = b.big || b.on ? 9 : 7; g.fillStyle = g.strokeStyle = b.c; if (b.on) { line(g, [[cx, cy], [x, y]], b.c, 3); g.lineWidth = 3; g.beginPath(); g.arc(x, y, 14 + beat * 6, 0, 6.3); g.stroke() } g.beginPath(); b.c === '#ffd24a' ? (g.moveTo(x, y - z - 2), g.lineTo(x + z + 2, y), g.lineTo(x, y + z + 2), g.lineTo(x - z - 2, y)) : g.arc(x, y, z, 0, 6.3); g.fill() })
+    g.fillStyle = WHT; g.beginPath(); g.moveTo(cx, cy - 15); g.lineTo(cx + 11, cy + 11); g.lineTo(cx, cy + 5); g.lineTo(cx - 11, cy + 11); g.fill()
+    const q = s.guide; text(g, q?.at ? `${q.gold ? 'GOAL' : 'ENEMY'} ${q.side.toUpperCase()}` : n ? '' : 'NO ENEMIES', cx, h - 32, 27, q?.gold ? '#ffd24a' : q?.at ? RED : DIM, 'center', 700); S.t.needsUpdate = true
   }
-  // 🛡 Centre screen: ship status
+  // 🛡 Left screen: how the ship is doing, in numbers you can read at a glance
   const drawShip = s => {
-    const S = scr.C, { g, w, h } = S, cx = w / 2, cy = 232; frame(S, 'PEREGRINE'); text(g, `T-${clockText(s.clock)}`, w - 30, 40, 20, AMB, 'right', 700)
-    const hue = s.vit.hull < 35 ? RED : s.vit.hull < 70 ? AMB : CY; g.strokeStyle = hue; g.lineWidth = 2.5; g.fillStyle = 'rgba(95,227,255,.08)'; g.beginPath()
+    const S = scr.L, { g, w } = S, cx = 138, cy = 196; frame(S, 'YOUR SHIP'); text(g, `T-${clockText(s.clock)}`, w - 30, 40, 20, AMB, 'right', 700); g.save(); g.translate(cx, cy); g.scale(.78, .78); g.translate(-cx, -cy)
+    const hue = s.vit.hull < 35 ? RED : s.vit.hull < 70 ? AMB : CY; g.strokeStyle = hue; g.lineWidth = 3; g.fillStyle = 'rgba(95,227,255,.08)'; g.beginPath()
     const P = [[0, -112], [14, -70], [20, -28], [52, 10], [132, 52], [134, 68], [58, 58], [44, 92], [22, 84], [0, 92]]; P.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](cx + x, cy + y)); [...P].reverse().forEach(([x, y]) => g.lineTo(cx - x, cy + y)); g.closePath(); g.fill(); g.stroke()
-    ;[28, 48].forEach(x => [1, -1].forEach(k => { g.fillStyle = s.boosting ? AMB : CY; g.fillRect(cx + k * x - 6, cy + 94, 12, 8 + s.speed / 330 * 40) }))
     // burns, where they really are on the ship
     s.spots.forEach(({ x, z, k }) => { const px = cx + x * 14, py = cy + 6 + z * 15, r = 16 + k * 34, a = g.createRadialGradient(px, py, 0, px, py, r); a.addColorStop(0, `rgba(255,70,40,${.5 + k * .5})`); a.addColorStop(1, 'rgba(255,70,40,0)'); g.fillStyle = a; g.fillRect(px - r, py - r, r * 2, r * 2) })
-    g.strokeStyle = CY; g.lineWidth = 5; g.globalAlpha = .25 + .75 * s.vit.shield / 100; for (let i = 0; i < 12; i++) if (i < Math.ceil(s.vit.shield / 100 * 12)) { const a = -Math.PI / 2 + i / 12 * 6.283; g.beginPath(); g.arc(cx, cy, 148, a + .05, a + .47); g.stroke() } g.globalAlpha = 1
-    ;[['engines', 'ENG'], ['guns', 'GUN'], ['shields', 'SHD']].forEach(([k, n], i) => { const on = s.power === k, y = 88 + i * 26; g.fillStyle = on ? AMB : s.power === 'even' ? 'rgba(127,233,255,.5)' : 'rgba(127,233,255,.16)'; g.fillRect(30, y - 8, 7, 16); text(g, n, 46, y, 17, on ? AMB : DIM, 'left', 700) })
-    text(g, s.vit.hull < 30 ? 'HULL CRITICAL' : s.lock >= 1 ? 'MISSILE LOCK' : s.lock > 0 ? 'LOCKING' : 'SYSTEMS READY', cx, h - 24, 20, s.lock > 0 || s.vit.hull < 30 ? RED : DIM, 'center', 700); S.t.needsUpdate = true
+    g.restore()
+    ;[['SHIELD', s.vit.shield, CY], ['HULL', s.vit.hull, s.vit.hull < 35 ? RED : '#9dffb8'], ['ENERGY', s.vit.energy, AMB]].forEach(([n, v, c], i) => { const y = 92 + i * 68; text(g, n, 282, y, 24, WHT, 'left', 700); text(g, `${Math.ceil(v)}`, 612, y, 36, c, 'right', 700); bar(g, 282, y + 21, 330, 14, v / 100, c) })
+    text(g, `POWER: ${POWER[s.power].label.toUpperCase()}`, 282, 302, 24, s.power === 'even' ? DIM : AMB, 'left', 700); S.t.needsUpdate = true
   }
   // 🔫 Right screen
   const drawArms = s => {
@@ -128,7 +131,7 @@ export const createHud = assets => {
     ;[['LASER', '∞', 1, CY], ['MISSILE', s.vit.missiles, s.vit.missiles / 24, AMB], ['EMP', s.vit.emp, s.vit.emp / 5, '#b79bff']].forEach(([n, v, k, c], i) => { const y = 94 + i * 62; text(g, n, 44, y, 23, WHT); text(g, String(v), 300, y, 28, c, 'right', 700); bar(g, 44, y + 20, 256, 9, k, c) })
     line(g, [[326, 62], [326, 320]], 'rgba(95,227,255,.25)', 2); text(g, 'TARGET', 350, 84, 18, DIM)
     if (s.target) { text(g, s.target.name.toUpperCase(), 350, 112, 24, RED, 'left', 700); bar(g, 350, 134, 262, 14, s.target.hp, RED); text(g, `${Math.round(s.target.dist)} M`, 350, 172, 22, WHT) } else text(g, 'NONE', 350, 112, 24, DIM)
-    text(g, 'SCORE', 350, 226, 18, DIM); text(g, s.score.points.toLocaleString('en-US'), 350, 256, 28, WHT, 'left', 700); text(g, `KILLS ${s.score.kills}`, 350, 292, 20, CY); text(g, `COMBO x${s.score.combo}`, 44, 292, 20, AMB); S.t.needsUpdate = true
+    if (s.guide?.at) text(g, s.guide.side.toUpperCase(), 350, 200, 21, s.guide.gold ? '#ffd24a' : RED, 'left', 700); text(g, 'SCORE', 350, 236, 18, DIM); text(g, s.score.points.toLocaleString('en-US'), 350, 264, 28, WHT, 'left', 700); text(g, `KILLS ${s.score.kills}`, 350, 292, 20, CY); text(g, `COMBO x${s.score.combo}`, 44, 292, 20, AMB); S.t.needsUpdate = true
   }
 
   // 📺 Screens tear when the ship is hit, and keep tearing when it is failing
@@ -141,8 +144,8 @@ export const createHud = assets => {
     const put = (geo, x, y, s, color, rot = 0, op = .9) => { const m = marks[n++]; if (!m) return; m.geometry = geo; m.position.set(x, y, -D); m.scale.setScalar(s); m.rotation.z = rot; m.material.color.set(color); m.material.opacity = op; m.visible = true }
     for (const k of list) {
       const z = -k.dir.z, rx = k.dir.x / Math.max(.001, z), ry = k.dir.y / Math.max(.001, z), off = z <= 0 || Math.abs(rx) > state.limX || ry > .62 || ry < -.5
-      if (!off) put(geos[k.kind], eye.x + rx * D, eye.y + ry * D, clamp(k.size * D, .17, k.kind === 'goal' ? 1.1 : 2.2), k.color)
-      else if (k.arrow) { const a = Math.atan2(k.dir.y, k.dir.x); put(geos.arrow, Math.cos(a) * 4.5 * state.k, Math.sin(a) * 2.6 * state.k, .55, k.color, a) }
+      if (!off) k.only || put(geos[k.kind], eye.x + rx * D, eye.y + ry * D, clamp(k.size * D, k.kind === 'aim' ? .09 : .2, k.kind === 'goal' ? 1.1 : 2.2), k.color)
+      else if (k.arrow) { const a = Math.atan2(k.dir.y, k.dir.x); put(geos.arrow, eye.x + Math.cos(a) * 2.05 * state.k, eye.y + Math.sin(a) * 2.05 * state.k, .5 + .1 * Math.sin(state.t * 8), k.color, a, 1) }
     }
     for (; n < marks.length; n++) marks[n].visible = false
   }

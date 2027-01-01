@@ -17,11 +17,12 @@ export const STAGES = {
     const ahead = (d, x = 0, y = 0) => V(x, y, -d).applyQuaternion(S.q).add(S.p), mine = () => G.foes.filter(f => f.kind === 'drone' && !f.dead)
     let n = -1, t = 0, k = 0, over = false, mark = null, base = G.did, goals = []
     const set = {
-      steer: () => { k = 0; mark = ahead(700, 420, 130) }, boost: () => { mark = null; k = 0 }, fire: () => drone(3, 27), missile: () => { drone(1, 110); base = G.did },
+      steer: () => { k = 0; mark = ahead(700, 420, 130) }, find: () => { mark = null; k = 0; base = G.did; createFoe(G, 'drone', ahead(-420, 160, 30), { data: { hp: 999, max: 999, slot: 0, lost: -999 } }) }, boost: () => { mine().forEach(f => G.killFoe(f, { silent: true })); k = 0 }, fire: () => drone(3, 27), missile: () => { drone(1, 110); base = G.did },
       emp: () => { mine().forEach(f => G.killFoe(f, { silent: true })); drone(3, 60); base = G.did }, view: () => { base = G.did },
     }
     const ok = {
       steer: dt => { const on = mark.clone().sub(S.p).angleTo(forward(S.q)) < .1; k += on ? dt * 1.6 : 0; if (k > .5 && !mark.second) { mark = ahead(700, -460, -90); mark.second = true; G.audio.play('gate') } return k >= 1 },
+      find: () => { const f = mine()[0]; k = 0; return !f || (G.did.find > base.find && f.p.clone().sub(S.p).angleTo(forward(S.q)) < .2) },
       boost: dt => { k += S.boosting ? dt / 1.4 : 0; return k >= 1 }, fire: () => { k = 1 - mine().length / 3; return !mine().length },
       missile: () => { k = G.lock; if (!mine().length) { if (G.did.missile > base.missile) return true; drone(1, 110) } return false }, emp: () => { k = 0; return G.did.emp > base.emp }, view: () => { k = 0; return G.did.view > base.view },
     }

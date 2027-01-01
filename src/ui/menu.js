@@ -33,16 +33,17 @@ export const createMenu = (root, onPick) => {
     write(model.logo ? 'Space Invaders Prime' : model.title, x, y, 66, '#eef3f6', 800); y += 58
     ;(model.goals ? [] : model.body ?? []).forEach(p => { g.font = '400 29px Oxanium, sans-serif'; wrap(g, p, W - x * 2).forEach(l => { write(l, x, y, 29, '#b9c5cd', 400); y += 39 }); y += 10 })
     model.goals?.forEach(([t, d]) => { write(t, x, y + 6, 29, '#ffb25c', 700); y += 36; write(d, x, y + 2, 25, '#eef3f6', 400); y += 42 })
-    if (model.keys) { const ks = model.keys.slice(0, 8); g.font = '400 23px Oxanium, sans-serif'; ks.forEach(([k, v], i) => { const kx = x + (i % 2) * 540, ky = y + 14 + Math.floor(i / 2) * 32; write(k, kx, ky, 23, '#eef3f6', 700); const w = g.measureText(k).width; write(v, kx + w + 12, ky, 23, '#a9b6bf', 400) }); y += 14 + Math.ceil(ks.length / 2) * 32 }
+    if (model.keys) { const ks = model.keys.slice(0, 14); g.font = '400 23px Oxanium, sans-serif'; ks.forEach(([k, v], i) => { const kx = x + (i % 2) * 540, ky = y + 14 + Math.floor(i / 2) * 32; write(k, kx, ky, 23, '#eef3f6', 700); const w = g.measureText(k).width; write(v, kx + w + 12, ky, 23, '#a9b6bf', 400) }); y += 14 + Math.ceil(ks.length / 2) * 32 }
     if (model.stats) { model.stats.forEach(([k, v], i) => { write(String(v), x + i * 270, y + 30, 48, '#eef3f6', 700); write(k, x + i * 270, y + 64, 24, '#a9b6bf', 400) }); y += 96 }
     const row = (id, label, note, time, off, main, rx, rw, rh) => {
       const on = hover === id && !off; g.fillStyle = on ? '#ffb25c' : main ? 'rgba(255,178,92,.28)' : 'rgba(238,243,246,.1)'; g.beginPath(); g.roundRect(rx, y, rw, rh, 6); g.fill()
-      const ink = on ? '#1b0f02' : off ? 'rgba(238,243,246,.35)' : '#eef3f6'; const b = y + rh / 2 + 11; if (time) write(time, rx + 20, b, 27, on ? ink : off ? ink : '#ffb25c'); write(label, rx + (time ? 150 : 24), b, 31, ink, 600); if (note) write(note, rx + rw - 22, b, 23, ink, 400, 'right'); if (!off) zones.push({ id, x: rx, y, w: rw, h: rh })
+      const ink = on ? '#1b0f02' : off ? 'rgba(238,243,246,.35)' : '#eef3f6'; const b = y + rh / 2 + 11; if (time) write(time, rx + 20, b, 27, on ? ink : off ? ink : '#ffb25c'); const lx = rx + (time ? 150 : 24); g.font = '600 31px Oxanium, sans-serif'; const lw = g.measureText(label).width; g.font = '400 23px Oxanium, sans-serif'; const under = note && lx + lw + 24 + g.measureText(note).width > rx + rw - 22 // a long note goes below the label
+      write(label, lx, under ? b - 13 : b, 31, ink, 600); if (note) under ? write(note, lx, b + 15, 21, ink, 400) : write(note, rx + rw - 22, b, 23, ink, 400, 'right'); if (!off) zones.push({ id, x: rx, y, w: rw, h: rh })
     }
     model.plan?.forEach(p => { row(p.id, p.label, p.note, p.time, p.locked, false, x, W - x * 2, 62); y += 70 })
     if (model.choice) { write(model.choice.label, x, y + 22, 27, '#ffb25c', 700); y += 40; model.choice.options.forEach(o => { row(o.id, o.label, o.on ? `${o.note}   ✓` : o.note, null, false, o.on, x, W - x * 2, 60); y += 68 }) }
     if (model.loading != null) { g.fillStyle = 'rgba(238,243,246,.16)'; g.fillRect(x, y + 20, 600, 6); g.fillStyle = '#ffb25c'; g.fillRect(x, y + 20, 600 * model.loading, 6) }
-    const items = (model.items ?? []).filter(i => !i.flatOnly), two = items.length > 3, rw = two ? (W - x * 2 - 20) / 2 : W - x * 2
+    const items = (model.items ?? []).filter(i => !i.flatOnly), two = items.length > (model.keys ? 1 : 3), rw = two ? (W - x * 2 - 20) / 2 : W - x * 2
     y = Math.min(y + 14, H - 40 - Math.ceil(items.length / (two ? 2 : 1)) * 92)
     items.forEach((i, n) => { row(i.id, i.label, i.note, null, false, n === 0 && !model.flat, two && n % 2 ? x + rw + 20 : x, rw, 80); if (!two || n % 2) y += 92 })
     t.needsUpdate = true

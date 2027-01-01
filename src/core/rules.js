@@ -52,6 +52,22 @@ export const clockText = t => `${String(Math.floor(Math.max(0, t) / 60)).padStar
 export const unlock = (save, tier) => f({ ...save, unlocked: Math.max(save.unlocked, tier) })
 export const record = (save, id, points) => f({ ...save, best: f({ ...save.best, [id]: Math.max(save.best[id] ?? 0, points) }) })
 
+// 🧭 What to tell the pilot, from where the thing they need is. x right, y up, z behind, in the ship's own frame
+export const bearing = ({ x, y, z }) => {
+  const d = Math.hypot(x, y, z) || 1, off = Math.acos(clamp(-z / d, -1, 1))
+  return f({ dist: d, off, side: off < .42 ? 'ahead' : z > d * .8 ? 'behind you' : Math.abs(x) >= Math.abs(y) ? (x < 0 ? 'to your left' : 'to your right') : y > 0 ? 'above you' : 'below you' })
+}
+export const advice = ({ bearing: b, noun = 'Enemy', goTo = '', keys, guard = false, closed = false, locked = false, onTarget = false }) => {
+  if (!b) return ''
+  if (b.side !== 'ahead') return `${noun} ${b.side}. ${keys.find} to turn to it`
+  if (goTo) return goTo
+  if (closed) return `${noun} is shielded. Wait for it to open`
+  if (b.dist > 850) return `${noun} ahead, ${Math.round(b.dist / 50) * 50} m. ${keys.boost} to close in`
+  if (guard) return `${noun} has a shield. ${keys.emp} to drop it, or keep shooting`
+  if (onTarget) return `On target. ${keys.fire} to shoot`
+  return locked ? `Locked on. ${keys.missile} for a missile` : 'Put the sight on the red box'
+}
+
 // 🎯 First-order intercept: where to aim so a bolt meets a moving target
 export const leadTime = (rel, vel, speed) => {
   const a = vel.x ** 2 + vel.y ** 2 + vel.z ** 2 - speed ** 2, b = 2 * (rel.x * vel.x + rel.y * vel.y + rel.z * vel.z), c = rel.x ** 2 + rel.y ** 2 + rel.z ** 2

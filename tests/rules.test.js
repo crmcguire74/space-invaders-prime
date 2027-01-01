@@ -32,3 +32,8 @@ test('🔧 upgrades apply to later tiers only, and are never offered twice', () 
   const r = backfill({}, 6); assert.equal(new Set(Object.values(r)).size, 6); assert.deepEqual(fitted(r, 0), []); assert.equal(fitOf(['laser']).laser, 1.2)
   for (let i = 0; i < 6; i++) { const o = offers(r, i); assert.ok(o.length >= 3); assert.ok(o.every(x => !fitted(r, i).includes(x.id))) } assert.equal(R.hurt({ ...R.newVitals(), shield: 0 }, 10, .8).hull, 92)
 })
+test('🧭 advice names the side the enemy is on, and the next thing to do', () => {
+  const keys = { find: 'Press T', boost: 'Hold Shift', fire: 'Hold left click', missile: 'Right click', emp: 'Press E' }, say = (p, o) => R.advice({ bearing: R.bearing(p), keys, ...o })
+  assert.match(say({ x: -300, y: 0, z: -10 }), /left\. Press T/); assert.match(say({ x: 300, y: 20, z: 0 }), /right/); assert.match(say({ x: 10, y: 0, z: 400 }), /behind you/); assert.match(say({ x: 0, y: 300, z: -10 }), /above/)
+  assert.match(say({ x: 0, y: 0, z: -1000 }), /ahead, 1000 m/); assert.match(say({ x: 0, y: 0, z: -300 }), /red box/); assert.match(say({ x: 0, y: 0, z: -300 }, { onTarget: true }), /to shoot/)
+})

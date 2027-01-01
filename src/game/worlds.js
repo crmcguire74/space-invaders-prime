@@ -10,7 +10,9 @@ const spin = r => new THREE.Quaternion(r() - .5, r() - .5, r() - .5, r() - .5).n
 // 🪨 Asteroid and debris fields share five plus four instanced models
 export const scatter = (assets, names, list) => {
   const g = new THREE.Group(), tint = new THREE.Color()
-  names.forEach((n, k) => { const mine = list.filter((_, i) => i % names.length === k); mine.length && g.add(assets.instanced(n, mine.map(a => mat4(a.p, a.q, a.s)), i => tint.setScalar(.75 + (i * 37 % 50) / 100))) })
+  names.forEach((n, k) => { const mine = list.filter((_, i) => i % names.length === k); if (!mine.length) return; const o = assets.instanced(n, mine.map(a => mat4(a.p, a.q, a.s)), i => tint.setScalar(.75 + (i * 37 % 50) / 100)); g.add(o)
+    // Each piece can be taken away when it is shot to bits
+    mine.forEach((a, i) => { a.hide = () => o.traverse(m => { if (m.isInstancedMesh) { m.setMatrixAt(i, mat4(a.p, a.q, 0)); m.instanceMatrix.needsUpdate = true } }) }) })
   return g
 }
 const ROCKS = [1, 2, 3, 4, 5].map(i => 'asteroid_' + i), JUNK = ['debris_plate', 'debris_girder', 'debris_engine', 'debris_cabin']
@@ -22,14 +24,14 @@ const solidRay = meshes => {
   return (o, d, len) => { rc.set(o, d); rc.far = len; const h = rc.intersectObjects(meshes, true)[0]; return h ? { dist: h.distance, n: h.face.normal.clone().transformDirection(h.object.matrixWorld), p: h.point } : null }
 }
 const DIRS = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0)]
-const base = (root, { rocks = [], solids = [], bounds = { c: V(), r: 3000 }, update = () => {}, extra = () => null }) => {
+const base = (root, { rocks = [], solids = [], name = '', bounds = { c: V(), r: 3000 }, update = () => {}, extra = () => null }) => {
   root.updateMatrixWorld(true)
   const near = [], cast = solidRay(solids); let t = 9, k = 0
-  const refresh = (p, dt) => { t += dt; if (t > .25) { t = 0; near.length = 0; for (const a of rocks) if (a.p.distanceToSquared(p) < (900 + a.r) ** 2) near.push(a) } }
+  const refresh = (p, dt) => { t += dt; if (t > .25) { t = 0; near.length = 0; for (const a of rocks) if (!a.dead && a.p.distanceToSquared(p) < (900 + a.r) ** 2) near.push(a) } }
   // 💢 Player contact: returns {n, depth}
   const collide = (p, vel, dt, r = 5) => {
     const e = extra(p, r); if (e) return e
-    for (const a of near) { const d = p.distanceTo(a.p), m = a.r * .9 + r; if (d < m) return { n: p.clone().sub(a.p).normalize(), depth: m - d } }
+    for (const a of near) { if (a.dead) continue; const d = p.distanceTo(a.p), m = a.r * .9 + r; if (d < m) return { n: p.clone().sub(a.p).normalize(), depth: m - d } }
     if (solids.length) {
       const sp = vel.length(), h = sp > 1 && cast(p, vel.clone().normalize(), sp * dt + r + 3); if (h) return { n: h.n.dot(vel) > 0 ? h.n.negate() : h.n, depth: Math.max(.5, r + 3 - h.dist) }
       const d = DIRS[k++ % 4], s = cast(p, d, r + 1); if (s) return { n: d.clone().negate(), depth: r + 1 - s.dist }
@@ -37,13 +39,15 @@ const base = (root, { rocks = [], solids = [], bounds = { c: V(), r: 3000 }, upd
     return null
   }
   // 🔫 How far a bolt can travel before it meets scenery
+  // `struck` says what the last one met: a piece that can break, or something solid
+  const struck = { rock: null, solid: false }
   const ray = (o, d, len) => {
-    let best = len
-    for (const a of near) { const oc = a.p.clone().sub(o), b = oc.dot(d); if (b < 0 || b > best + a.r) continue; const q = oc.lengthSq() - b * b; if (q < a.r * a.r) best = Math.min(best, Math.max(0, b - Math.sqrt(a.r * a.r - q))) }
-    if (solids.length) { const h = cast(o, d, best); if (h) best = h.dist }
+    let best = len; struck.rock = null; struck.solid = false
+    for (const a of near) { if (a.dead) continue; const oc = a.p.clone().sub(o), b = oc.dot(d); if (b < 0 || b > best + a.r) continue; const q = oc.lengthSq() - b * b; if (q < a.r * a.r) { const k = Math.max(0, b - Math.sqrt(a.r * a.r - q)); if (k < best) { best = k; struck.rock = a } } }
+    if (solids.length) { const h = cast(o, d, best); if (h) { best = h.dist; struck.rock = null; struck.solid = true } }
     return best
   }
-  return { root, rocks, near, bounds, collide, ray, cast, update: (dt, p) => { refresh(p, dt); update(dt, p) } }
+  return { root, rocks, near, bounds, collide, ray, cast, struck, name, update: (dt, p) => { refresh(p, dt); update(dt, p) } }
 }
 
 // 🛰 A war going on in the distance: capital ships out of reach, trading fire with someone. Nothing here can hurt anyone
@@ -55,7 +59,7 @@ const station = ({ assets, fx }) => {
   const junk = field(r, 60, q => V((q() - .5) * 2600, (q() - .5) * 1100, 200 - q() * 2400), q => 1 + q() * 2.2, p => p.distanceTo(st.position) > 380)
   root.add(scatter(assets, JUNK, junk)); let t = 0
   const armada = [[-1900, 420, -4300, 5], [300, 900, -5200, 6], [2100, 260, -4000, 4.4]].map(([x, y, z, s]) => place(assets, 'bulwark', V(x, y, z), { s, rot: [0, Math.PI + x * .0002, 0] })); root.add(...armada); const war = warfare(fx, armada, st)
-  return { war, ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [st], bounds: { c: V(0, 0, -600), r: 2300 }, update: dt => {
+  return { war, far: armada, ...base(root, { name: 'Ringhold Station: friendly, protect it', rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [st], bounds: { c: V(0, 0, -600), r: 2300 }, update: dt => {
     st.rotation.y += dt * .01; t -= dt
     if (t < 0) { t = rand(.7, 2); const p = V(rand(-900, 900), rand(-700, -320), rand(-1500, -500)), c = pick(['#ffd27a', '#7fe9ff', '#ff8ac0', '#a6ff9a']); fx.spawn(KIND.glow, p, { size: 130, life: .5, color: c, power: 1.4 }); for (let i = 0; i < 16; i++) fx.spawn(KIND.spark, p, { vel: onSphere(rand(45, 75)), size: 7, life: rand(.8, 1.5), color: c, power: 2, drag: .9 }) }
   } }), station: st }
@@ -107,7 +111,7 @@ diffuseColor.rgb*=mix(rock,vec3(1.35,1.02,.78)*(.85+.3*nn(vW*.12)),flat_);`) }
   const normal = p => V(ground(p.x - 3, p.z) - ground(p.x + 3, p.z), 6, ground(p.x, p.z - 3) - ground(p.x, p.z + 3)).normalize(); let t = 0
   const extra = (p, rad) => { const h = ground(p.x, p.z) + rad; return p.y < h ? { n: normal(p), depth: (h - p.y) * .8, soft: true } : null }
   const w = base(root, { rocks, extra, bounds: { c: V(0, 100, -2600), r: 3600 }, update: (dt, p) => { t += dt; if (t > .07) { t = 0; fx.spawn(KIND.smoke, V(p.x + rand(-160, 160), p.y + rand(-50, 60), p.z - rand(120, 420)), { size: rand(14, 40), life: 2.4, color: '#7a3c20', alpha: .16, vel: V(rand(12, 30), 2, 0) }) } } })
-  const ray = (o, d, len) => { let b = w.ray(o, d, len); const p = V(); for (let s = 20; s < b; s += 24) { p.copy(o).addScaledVector(d, s); if (p.y < ground(p.x, p.z)) return s - 12 } return b }
+  const ray = (o, d, len) => { let b = w.ray(o, d, len); const p = V(); for (let s = 20; s < b; s += 24) { p.copy(o).addScaledVector(d, s); if (p.y < ground(p.x, p.z)) { w.struck.rock = null; w.struck.solid = false; return s - 12 } } return b }
   return { ...w, ray, pylons: PYLONS, ceiling: 300, dispose: () => root.children.forEach(m => m.geometry?.attributes.uv && m.material === mat && m.geometry.dispose()) }
 }
 
@@ -117,7 +121,7 @@ const wrecks = ({ assets, fx }) => {
   const hulks = [[-340, -90, -420, 1.5], [420, 130, -900, 1.9], [-180, 190, -1500, 1.7], [260, -210, -60, 1.2]].map(([x, y, z, s], i) => place(assets, 'wreck', V(x, y, z), { s, rot: [r() * .6, i * 1.3, r() * .8 - .4] })); root.add(...hulks)
   const ok = p => hulks.every(h => h.position.distanceTo(p) > 190) && p.distanceTo(V(0, 0, 700)) > 120
   const junk = field(r, 150, q => V((q() - .5) * 2400, (q() - .5) * 900, 700 - q() * 2700), q => .8 + q() * 2.4, ok); root.add(scatter(assets, JUNK, junk)); let t = 0, z = 3
-  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: hulks, bounds: { c: V(0, 0, -500), r: 2000 }, update: (dt, p) => {
+  return { ...base(root, { name: 'Old wreck: solid, cannot be destroyed', rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: hulks, bounds: { c: V(0, 0, -500), r: 2000 }, update: (dt, p) => {
     t += dt; z -= dt; if (t > .1) { t = 0; fx.spawn(KIND.smoke, p.clone().add(onSphere(rand(120, 460))), { size: rand(90, 230), life: 3.4, color: pick(['#5b2f8f', '#2c3f86', '#7a3a80']), alpha: .13 }) }
     if (z < 0) { z = rand(2, 6); const q = p.clone().add(onSphere(rand(900, 1700))); fx.spawn(KIND.glow, q, { size: 1500, life: .35, color: '#b28cff', power: .5 }) }
   } }), mineSpots: field(r, 26, q => V((q() - .5) * 1300, (q() - .5) * 420, 380 - q() * 1900), () => .5, ok).map(m => m.p) }
@@ -127,7 +131,7 @@ const wrecks = ({ assets, fx }) => {
 const dreadnought = ({ assets, fx }) => {
   const r = seeded(59), root = new THREE.Group(), sov = place(assets, 'sovereign', V(0, -75, -380), { s: 1.35, rot: [0, -1.25, 0] }); root.add(sov)
   const junk = field(r, 90, q => V((q() - .5) * 3400, (q() - .5) * 1300, 1200 - q() * 3600), q => 1 + q() * 3, p => p.distanceTo(sov.position) > 620); root.add(scatter(assets, JUNK, junk)); let t = 0
-  const w = base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [sov], bounds: { c: sov.position.clone(), r: 2700 }, update: (dt, p) => { t -= dt; if (t < 0) { t = rand(.25, .9); const a = p.clone().add(V(rand(-2200, 2200), rand(-500, 900), rand(-3000, -1600))); fx.spawn(KIND.glow, a, { size: rand(90, 260), life: .3, color: '#ff8a50', power: 1.6 }) } } })
+  const w = base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), name: 'The Sovereign: shoot the gold targets on it', solids: [sov], bounds: { c: sov.position.clone(), r: 2700 }, update: (dt, p) => { t -= dt; if (t < 0) { t = rand(.25, .9); const a = p.clone().add(V(rand(-2200, 2200), rand(-500, 900), rand(-3000, -1600))); fx.spawn(KIND.glow, a, { size: rand(90, 260), life: .3, color: '#ff8a50', power: 1.6 }) } } })
   // 📍 Drop a point on the ship's top deck. x and z are in the model's own metres
   const deck = (x, z) => { const o = sov.localToWorld(V(x, 400, z)), h = w.cast(o, V(0, -1, 0), 1200); return h?.p ?? o.setY(sov.position.y) }
   return { ...w, sov, deck, war: warfare(fx, [sov], V(3200, 900, 2600), { every: .8, back: '#9fe0ff' }) }
@@ -144,7 +148,7 @@ const gate = ({ assets }) => {
   const portal = new THREE.Mesh(new THREE.CircleGeometry(300, 64), new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, o: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: PORTAL, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); portal.position.copy(c); portal.renderOrder = 5; root.add(portal)
   const junk = field(r, 80, q => V((q() - .5) * 2800, (q() - .5) * 1300, 1100 - q() * 3200), q => 1 + q() * 3, p => Math.abs(p.z - c.z) > 190 || Math.hypot(p.x, p.y) > 620); root.add(scatter(assets, JUNK, junk))
   const spots = [45, 135, 225, 315].map(a => { const k = a * Math.PI / 180; return V(Math.cos(k) * 322, Math.sin(k) * 322, c.z + 86) }), forts = [0, 120, 240].map(a => { const k = (a + 90) * Math.PI / 180; return V(Math.cos(k) * 560, Math.sin(k) * 380, c.z + 240) })
-  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), solids: [ring], bounds: { c, r: 2600 }, update: dt => { portal.material.uniforms.t.value += dt; ring.rotation.z += dt * .0 } }), gateAt: c, gateR: 285, spots, forts, portal }
+  return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), name: 'The Crown Gate: shoot the gold targets on it', solids: [ring], bounds: { c, r: 2600 }, update: dt => { portal.material.uniforms.t.value += dt; ring.rotation.z += dt * .0 } }), gateAt: c, gateR: 285, spots, forts, portal }
 }
 
 // 🕳 Tier 7: reactor tunnel into the Prime's chamber
