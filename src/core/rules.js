@@ -20,10 +20,10 @@ export const hurt = (v, dmg, plating = 1) => {
   return f({ ...v, shield: v.shield - soak, hull: clamp(v.hull - (dmg - soak) * plating, 0, 100), calm: 0 })
 }
 // 🔋 Shields return after three quiet seconds; energy drains on boost
-export const tick = (v, dt, { boosting = false, firing = false, power = POWER.even, wait = 1, tank = 1 } = {}) => f({
+export const tick = (v, dt, { boosting = false, firing = false, power = POWER.even, wait = 1, tank = 1, regen = 1 } = {}) => f({
   ...v,
   calm: v.calm + dt,
-  shield: v.calm > 3 * wait * power.wait ? clamp(v.shield + 13 * power.regen * dt, 0, 100) : v.shield,
+  shield: v.calm > 3 * wait * power.wait ? clamp(v.shield + 13 * power.regen * regen * dt, 0, 100) : v.shield,
   energy: clamp(v.energy + (boosting ? -24 * tank : firing ? -4 : 15 * power.charge) * dt, 0, 100),
 })
 export const spend = (v, key, n = 1) => (v[key] >= n ? f({ ...v, [key]: v[key] - n }) : v)

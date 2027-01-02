@@ -1,7 +1,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(__file__))
 from kit import *; import importlib
 S = os.environ['OUTD']; names = sys.argv[sys.argv.index('--')+1:]; reset(); cam = studio(12, (900, 500))
-mods = [importlib.import_module(m) for m in ('player', 'enemies', 'world') if os.path.exists(os.path.join(os.path.dirname(__file__), m+'.py'))]
+mods = [importlib.import_module(m) for m in ('player', 'enemies', 'world', 'sets') if os.path.exists(os.path.join(os.path.dirname(__file__), m+'.py'))]
 for n in names:
     for m in mods:
         if hasattr(m, n):

@@ -2,7 +2,7 @@
 // node tools/playtest/novice.mjs tier:stage ...   Says how long it takes, and how long an enemy was out of view
 import { open, jump } from './browser.mjs'
 const NOVICE = "const g=window.__game.game,s=g.snapshot(G.ship.p.clone().set(0,0,0)).guide,n=(G._n=(G._n??0)+1);return{...IDLE,device:'xr',fire:true,target:!!(s&&s.at&&s.side!=='ahead'&&!G.ship.seek&&n%40===0),missile:G.lock>=1&&n%90===0,emp:G.vit.shield<20&&n%200===0}"
-const { browser, page, errors } = await open({ w: 640, h: 360 })
+const { browser, page, errors } = await open({ w: 640, h: 360, init: "localStorage.setItem('sip-save-1', JSON.stringify({ v: 2, scenes: false }))" })
 for (const j of process.argv.slice(2)) {
   const [t, s] = j.split(':').map(Number); await jump(page, t, s)
   console.log(j, JSON.stringify(await page.evaluate(([p, s0]) => new Promise(done => {

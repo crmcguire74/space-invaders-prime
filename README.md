@@ -2,7 +2,7 @@
 
 Modern VR Space Battle
 
-A 3D space shooter for the browser, in first or third person, with optional VR through WebXR. Seven tiers, one 47-minute countdown. The story is in [story/STORY.md](story/STORY.md).
+A 3D space shooter for the browser, in first or third person, with optional VR through WebXR. Ten tiers, one 47-minute countdown. The story is in [story/STORY.md](story/STORY.md).
 
 ## ▶️ Run it
 
@@ -51,6 +51,10 @@ The first launch starts with a one-minute flight training that teaches each cont
 
 **Aces.** Red fighters with an energy shield over the hull. An EMP drops the shield at once. They roll away when you get behind them, and always leave supplies.
 
+**Story scenes.** Short 3D scenes play on the title screen, at the start, and around every tier. Space, Esc or a click skips one, and so does the trigger or A in a headset. In VR the view holds still inside each shot, for comfort. Turn them off with **Story scenes** under Settings.
+
+**The cockpit.** The light strips are blue when all is calm, orange under boost, green or red for shifted power, and bright red when the hull is hit. The hologram on the left is the ship or target you have locked. The one on the right moves when someone talks on the radio.
+
 **Upgrades.** Pick one after each tier. It stays fitted for the tiers that follow. The list is in `src/data/refits.js`.
 
 Each briefing lists the mission goals, and lets you choose first or third person.
@@ -64,7 +68,7 @@ Each briefing lists the mission goals, and lets you choose first or third person
 | `src/engine` | Rendering, particles, sound, input, WebXR |
 | `src/game` | Levels, enemy behaviour, missions, the simulation |
 | `src/ui` | HUD, cockpit screens, menus |
-| `public/assets` | What the game loads: 44 GLB models, 8 panoramas (8K and 4K), textures |
+| `public/assets` | What the game loads: 53 GLB models, 11 panoramas (8K and 4K), textures |
 | `assets/source` | One Blender file with every model and planet |
 | `assets/planets` | Six textured planets as GLB |
 | `assets/renders` | Model and panorama sheets |
@@ -72,6 +76,8 @@ Each briefing lists the mission goals, and lets you choose first or third person
 | `public/assets/sfx` | Recorded sound effects and loops, made with ElevenLabs |
 | `assets/source/voices`, `assets/source/sfx` | The original takes |
 | `tools` | Scripts that build the models, panoramas, voice clips and sound effects, and the playtest bot |
+
+Places live in `src/game/worlds.js` and `frontier.js`, and the moving life in them in `dressing.js`. Story scenes are lists of shots in `src/game/scenes.js`, played by `cine.js`.
 
 The simulation and particle pools change objects in place, because copying thousands of them each frame would cost frame rate. Everything else is immutable.
 
@@ -92,6 +98,7 @@ node tools/playtest/train.mjs /tmp
 node tools/playtest/vr.mjs /tmp
 node tools/playtest/play.mjs 0:1 3:1
 node tools/playtest/perf.mjs
+node tools/playtest/scenes.mjs /tmp title:0:3 in2:0:3 out8:0:2   # scene:shot:seconds
 ```
 
 The playtest scripts need Chrome, and the dev server at the address in `GAME_URL` (default `http://localhost:5189/`).

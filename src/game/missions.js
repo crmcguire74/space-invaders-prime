@@ -5,7 +5,7 @@ import { clamp } from '../core/rules.js'
 import { createFoe, center } from './foes.js'
 import { KIND } from '../engine/fx.js'
 import { TRAINING, TRAINED } from '../data/training.js'
-import { ground, pathX, TUNNEL } from './worlds.js'
+import { TUNNEL } from './worlds.js'
 
 const fighting = G => G.foes.filter(f => !f.dead && !['target', 'mine', 'ground', 'attached', 'bastion', 'drill'].includes(f.def.ai))
 const sendWave = (G, wave) => { G.arriving = 2.5; wave.forEach(([kind, n]) => G.spawnAhead(kind, n)) }
@@ -47,19 +47,20 @@ export const STAGES = {
     }
   },
   gates: (G, s) => {
-    const gates = G.world.gates; let i = 0, hit = 0, time = s.time, last = G.ship.p.clone(), close = 1e9; gates.forEach(g => { g.o.visible = true; g.state = 'wait' })
+    const gates = G.world.gates; let i = 0, hit = 0, time = s.time ?? null, last = G.ship.p.clone(), close = 1e9; gates.forEach(g => { g.o.visible = true; g.state = 'wait' }); if (s.free) G.freeBoost = true
     return {
+      noun: s.noun, goTo: s.goTo,
       update: dt => {
-        time -= dt; const g = gates[i]; if (!g) return
+        if (time != null) time -= dt; const g = gates[i]; if (!g) return
         const a = V().subVectors(last, g.p).dot(g.d), b = V().subVectors(G.ship.p, g.p).dot(g.d), off = G.ship.p.distanceTo(g.p); last.copy(G.ship.p)
         G.fx.glow(g.p, 62 + Math.sin(G.time * 6) * 8, '#3fd6ff', .55); if (gates[i + 1]) G.fx.glow(gates[i + 1].p, 40, '#3fd6ff', .25)
         const through = a < 0 && b >= 0 && off < 42; close = Math.min(close, off)
         if (!through && !(b > 50) && off < close + 130) return
         close = 1e9
-        if (through) { hit++; time += s.bonus; G.ship.surge = 1; G.audio.play('gate'); G.addScore(150); G.fx.spawn(KIND.ring, g.p, { size: 50, grow: 2.4, life: .6, color: '#5fe3ff', power: 1.6 }); G.banner(hit % 4 === 0 ? `${hit} gates` : '') } else G.banner('Gate missed')
-        g.o.visible = false; i++; if (s.waves[i]) sendWave(G, s.waves[i])
+        if (through) { hit++; if (time != null) time += s.bonus; G.ship.surge = 1; G.audio.play('gate'); G.addScore(150); G.fx.spawn(KIND.ring, g.p, { size: 50, grow: 2.4, life: .6, color: '#5fe3ff', power: 1.6 }); G.banner(hit % 4 === 0 ? `${hit} gates` : '') } else G.banner(s.time ? 'Gate missed' : '')
+        g.o.visible = false; i++; if (s.hear?.[i]) G.say(s.hear[i]); if (s.waves[i]) sendWave(G, s.waves[i])
       },
-      done: () => i >= gates.length, failed: () => time <= 0 && 'The window closed.', get timer() { return Math.max(0, time) }, get progress() { return `GATE ${Math.min(i + 1, gates.length)} / ${gates.length}` }, goals: () => (gates[i] ? [{ p: gates[i].p, r: 28 }] : []),
+      done: () => i >= gates.length, failed: () => time != null && time <= 0 && 'The window closed.', dispose: () => { if (s.free) G.freeBoost = false }, get timer() { return time == null ? null : Math.max(0, time) }, get progress() { return `${s.label ?? 'GATE'} ${Math.min(i + 1, gates.length)} / ${gates.length}` }, goals: () => (gates[i] ? [{ p: gates[i].p, r: 28 }] : []),
     }
   },
   boss: (G, s) => {
@@ -67,26 +68,30 @@ export const STAGES = {
     if (s.kind === 'devourer') {
       const at = G.world.arena.clone(), head = boss = createFoe(G, 'devourer', at, { data: { state: 'attack' } }); head.q.copy(G.ship.q).multiply(new THREE.Quaternion(0, 1, 0, 0)); head.trail = Array.from({ length: 60 }, (_, i) => [at.clone().add(V(0, -i * 6, -i * 9)), head.q.clone()])
       head.segs = Array.from({ length: 13 }, () => createFoe(G, 'segment', at, { data: { parent: head } }))
-    } else if (s.kind === 'reaper') boss = createFoe(G, 'reaper', G.ship.p.clone().addScaledVector(fwd, 1100), { scale: 1.15 })
+    } else if (s.kind === 'reaper' || s.kind === 'mirror') boss = createFoe(G, s.kind, G.ship.p.clone().addScaledVector(fwd, 1000), { scale: s.kind === 'mirror' ? 1.7 : 1.15 })
     else { boss = createFoe(G, 'prime', G.world.primeAt.clone(), { q: new THREE.Quaternion(0, 1, 0, 0) }); G.world.rocks.push({ p: boss.p, r: 100 }); // the hull blocks shots, so only the eye can be hit
       boss.shells = [0, 1, 2, 3].map(slot => createFoe(G, 'shell', boss.p, { data: { parent: boss, slot } })) }
     boss.hp *= G.diff.hp; boss.max = boss.hp; G.banner(boss.def.name); G.audio.play('roar'); G.shake(.8)
     return { boss, update: dt => { if (boss.dead) out -= dt }, done: () => out <= 0, get progress() { const n = (boss.segs ?? boss.shells ?? []).filter(x => !x.dead).length; return n ? `${boss.segs ? 'SEGMENTS' : 'ARMOUR'} ${n}` : boss.dead ? '' : 'EXPOSED' }, goals: () => (boss.dead ? [] : (boss.shells?.some(x => !x.dead) ? boss.shells.filter(x => !x.dead) : [boss]).map(f => ({ f, p: center(f), r: f.r }))), get bar() { const sh = boss.shells?.filter(x => !x.dead); return sh?.length ? sh.reduce((a, x) => a + x.hp, 0) / (4 * sh[0].max) : clamp(boss.hp / boss.max) }, barColor: '#ff5a44' }
   },
   canyon: (G, s) => {
-    const mk = (k, z, dx, o) => { const x = pathX(z) + dx; return createFoe(G, k, V(x, ground(x, z), z), o) }
-    const py = G.world.pylons.map(z => mk('pylon', z, 0)); let downed = 0
-    for (let z = -500; z > -5900; z -= 255) { if (G.world.pylons.some(p => Math.abs(p - z) < 70)) continue; mk(z % 510 ? 'flak' : 'skitter', z, rand(-58, 58)) }
+    const { ground, pathX } = G.world, name = s.label.toLowerCase().slice(0, -1), mk = (k, z, dx, o) => { const x = pathX(z) + dx; return createFoe(G, k, V(x, ground(x, z), z), o) }
+    const py = G.world.pylons.map(z => mk(s.kind, z, 0)); let downed = 0
+    for (let z = Math.min(-500, G.ship.p.z - 450); z > Math.min(...G.world.pylons) - 400; z -= 255) { if (G.world.pylons.some(p => Math.abs(p - z) < 70)) continue; mk(z % 510 ? 'flak' : 'skitter', z, rand(-58, 58)) }
     G.world.pylons.forEach(z => [-95, 95].forEach(dx => mk('skitter', z + rand(-50, 90), dx)))
-    return { update: () => { const n = py.filter(f => f.dead).length; if (n > downed) { downed = n; if (n < 3) { G.banner(`Pylon ${n} of 3 down`); sendWave(G, s.waves[n] ?? []) } } }, done: () => downed === 3, get progress() { return `PYLONS ${downed} / 3` }, goals: () => { const f = py.find(x => !x.dead); return f ? [{ f, p: center(f), r: 22 }] : [] } }
+    return { update: () => { const n = py.filter(f => f.dead).length; if (n > downed) { downed = n; if (n < 3) { G.banner(`${name[0].toUpperCase() + name.slice(1)} ${n} of 3 down`); sendWave(G, s.waves[n] ?? []) } } }, done: () => downed === 3, get progress() { return `${s.label} ${downed} / 3` }, goals: () => { const f = py.find(x => !x.dead); return f ? [{ f, p: center(f), r: 22 }] : [] } }
   },
   targets: (G, s) => {
     let spawnIn = 4, time = s.time ?? null, list; const w = G.world
     if (s.kind === 'generator') { list = [-232, -70, 66, 190].map((z, i) => createFoe(G, 'generator', w.deck(i % 2 ? 20 : -20, z), { q: w.sov.quaternion })); [[-30, -150], [30, 10], [-34, 130], [0, -290], [26, 230]].forEach(([x, z]) => createFoe(G, 'flak', w.deck(x, z))) }
     if (s.kind === 'bridge') { const p = w.sov.localToWorld(V(0, 138, 214)); list = [createFoe(G, 'bridge', p, { data: { q: w.sov.quaternion.clone() } })] }
     if (s.kind === 'anchor') { list = w.spots.map((p, i) => createFoe(G, 'anchor', p)); w.forts.forEach(p => createFoe(G, 'bastion', p)) }
+    if (s.kind === 'crucible') list = w.spots.map((p, i) => { const f = createFoe(G, 'crucible', p); f.run = w.runs[i]; return f })
+    // 🚀 The new dreadnought pulls out of its cradle while you cut its engines
+    if (s.kind === 'engine') list = w.engines.map(p => createFoe(G, 'engine', w.sov.localToWorld(p.clone()), { data: { at: p } }))
+    let out = 0; const sail = dt => { if (!s.launch) return; const on = list.filter(f => !f.dead); out = Math.min(s.launch / 6, out + dt * 1.1) * (on.length ? 1 : Math.exp(-dt)); w.sov.position.z -= out * dt; w.sov.updateMatrixWorld(true); on.forEach(f => { f.p.copy(w.sov.localToWorld(f.at.clone())); const r = f.at.x ? 30 : 52; G.fx.flame(f.p, V(0, 0, 1), r * 5 + rand(20), r * 1.7, '#ff6a2a', 1.7); G.fx.glow(f.p, r * 2.2, '#ffb070', 1.5) }) }
     const left = () => list.filter(f => !f.dead); let n = list.length
-    return { update: dt => { if (time != null) time -= dt; spawnIn -= dt; if (spawnIn < 0 && fighting(G).length < 4) { spawnIn = s.every; sendWave(G, s.escort) } const k = left().length; if (k < n) { n = k; if (k) G.banner(`${k} remaining`) } }, done: () => !left().length, failed: () => time != null && time <= 0 && 'The Crown Gate opened.', get timer() { return time != null && time < 90 ? Math.max(0, time) : null }, get progress() { return s.kind === 'bridge' ? 'SHIELDS DOWN' : `${s.kind.toUpperCase()}S ${list.length - left().length} / ${list.length}` }, goals: () => left().map(f => ({ f, p: center(f), r: f.r })), get bar() { const t = left()[0]; return list.length === 1 && t ? t.hp / t.max : null }, barColor: '#ff5a44' }
+    return { update: dt => { sail(dt); list.forEach(f => { if (f.dead && f.run) f.run.visible = false }); if (time != null) time -= dt; spawnIn -= dt; if (spawnIn < 0 && fighting(G).length < 4) { spawnIn = s.every; sendWave(G, s.escort) } const k = left().length; if (k < n) { n = k; if (k) G.banner(`${k} remaining`) } }, done: () => !left().length, failed: () => time != null && time <= 0 && (s.late ?? 'The Crown Gate opened.'), get timer() { return time != null && time < 90 ? Math.max(0, time) : null }, get progress() { return s.kind === 'bridge' ? 'SHIELDS DOWN' : `${s.label} ${list.length - left().length} / ${list.length}` }, goals: () => left().map(f => ({ f, p: center(f), r: f.r })), get bar() { const t = left()[0]; return list.length === 1 && t ? t.hp / t.max : null }, barColor: '#ff5a44' }
   },
   through: (G, s) => {
     let time = s.time, passed = false, last = G.ship.p.z, boom = 0; const c = G.world.gateAt

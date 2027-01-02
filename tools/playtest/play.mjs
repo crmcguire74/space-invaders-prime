@@ -1,7 +1,7 @@
 // 🏆 Bot runs: node tools/playtest/play.mjs tier:stage ... Reports time, damage taken and outcome of each stage
 import { open, jump } from './browser.mjs'
 import { PILOT } from './pilot.mjs'
-const { browser, page, errors } = await open({ w: 640, h: 360 }), max = +(process.env.MAX ?? 150), shot = process.env.SHOT
+const { browser, page, errors } = await open({ w: 640, h: 360, init: "localStorage.setItem('sip-save-1', JSON.stringify({ v: 2, scenes: false }))" }), max = +(process.env.MAX ?? 150), shot = process.env.SHOT
 for (const j of process.argv.slice(2)) {
   const [t, s] = j.split(':').map(Number); await jump(page, t, s)
   const r = await page.evaluate(([p, max, s0, t0]) => new Promise(done => {

@@ -32,7 +32,7 @@ float c=max(0.,dot(normalize(d),sun)),lit=.35+.65*smoothstep(.2,.9,fb(p*1.3+w+su
 #include <colorspace_fragment>
 }` }))
   m.frustumCulled = false; m.renderOrder = 17; m.visible = false; scene.add(m)
-  return { update: (p, dt, sun) => { u.at.value.copy(p); u.t.value += dt; if (sun) u.sun.value.copy(sun) }, set: (color, sunny, k) => { u.tint.value.set(color); u.glow.value.set(sunny); u.k.value = k; m.visible = k > 0 } }
+  return { update: (p, dt, sun) => { u.at.value.copy(p); u.t.value += dt; if (sun) u.sun.value.copy(sun) }, show: on => { m.visible = on && u.k.value > 0 }, set: (color, sunny, k) => { u.tint.value.set(color); u.glow.value.set(sunny); u.k.value = k; m.visible = k > 0 } }
 }
 
 // 🪟 Canopy glass: fine scratches and smears that only show when sunlight rakes across them, and cracks when the hull is failing

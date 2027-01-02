@@ -86,7 +86,7 @@ float d=smoothstep(-.25,.7,dot(m,s));gl_FragColor=vec4(c*smoothstep(0.,.27,f)*po
       assets.texture(`textures/planet_${p.map}_color.webp`, { srgb: true }),
       p.map === 'giant' ? null : assets.texture(`textures/planet_${p.map}_normal.webp`),
       p.glow ? assets.texture(`textures/planet_${p.map}_glow.webp`, { srgb: true }) : null]))])
-    dome.material.map = pano; dome.material.needsUpdate = true
+    dome.material.color.setScalar(.95 * (env.sky ?? 1)); still.shafts = env.shafts ?? 1; grade.uniforms.shafts.value = size.plain ? 0 : still.shafts; dome.material.map = pano; dome.material.needsUpdate = true
     planetGroup.clear()
     const dir = new THREE.Vector3(...(env.sun.key ?? env.sun.dir)).normalize() // key: where the light comes from when the painted sun would leave ships in silhouette
     env.planets.forEach((p, i) => {
@@ -111,8 +111,10 @@ float d=smoothstep(-.25,.7,dot(m,s));gl_FragColor=vec4(c*smoothstep(0.,.27,f)*po
     if (still.sun) { camera.updateWorldMatrix(true, false); camera.getWorldDirection(F); camera.getWorldPosition(P).addScaledVector(still.sun, 4000).project(camera); g.sun.value.set(P.x * .5 + .5, P.y * .5 + .5, Math.max(0, F.dot(still.sun)) ** .5) }
   }
   const render = () => (renderer.xr.isPresenting || size.plain ? renderer.render(scene, camera) : composer.render())
-  const quality = { set: q => { size.plain = q === 'low'; grade.uniforms.shafts.value = q === 'low' ? 0 : 1; size.scale = q === 'low' ? .8 : 1; resize() } }
+  const quality = { set: q => { size.plain = q === 'low'; grade.uniforms.shafts.value = q === 'low' ? 0 : still.shafts ?? 1; size.scale = q === 'low' ? .8 : 1; resize() } }
   // 🐢 Slow graphics card: lower the resolution a step at a time rather than drop frames
   const adapt = ms => { if (renderer.xr.isPresenting || ms < 20.5 || size.adapt <= .62) return false; grade.uniforms.shafts.value = 0; size.adapt *= .85; resize(); return true }
-  return Object.freeze({ adapt, renderer, scene, camera, sun, hemi, bloom, setEnvironment, update, render, resize, quality, size, shade, sunDir: () => still.dir, sunSky: () => still.sun })
+  // 🌑 Story scenes can switch the sky off and leave only what they light themselves
+  const blackout = on => { dome.visible = planetGroup.visible = !on; grade.uniforms.shafts.value = on || size.plain ? 0 : still.shafts ?? 1 }
+  return Object.freeze({ blackout, adapt, renderer, scene, camera, sun, hemi, bloom, setEnvironment, update, render, resize, quality, size, shade, sunDir: () => still.dir, sunSky: () => still.sun })
 }

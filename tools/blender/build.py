@@ -1,11 +1,12 @@
 """📦 Exports every model to public/assets/models/*.glb.
 Run: blender -b --python tools/blender/build.py -- [part/of]   e.g. 0/3, 1/3, 2/3 to split the work"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *; import player, enemies, world
+from kit import *; import player, enemies, world, sets
 a = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['0/1']; part, of = map(int, a[0].split('/'))
 OUT = f'{ROOT}/public/assets/models'; os.makedirs(OUT, exist_ok=True); reset()
-ALL = [player.peregrine, player.cockpit, *enemies.FLEET, *world.WORLD]
-for i, f in enumerate(ALL):
+ALL = [player.peregrine, player.cockpit, *enemies.FLEET, *world.WORLD, *sets.SETS]
+ONLY = set(a[1:])  # names after the part build just those
+for i, f in enumerate(f for f in ALL if not ONLY or f.__name__ in ONLY):
     if i % of != part: continue
     k = f()
     if isinstance(k, dict):

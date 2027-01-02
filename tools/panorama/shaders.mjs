@@ -37,11 +37,13 @@ vec3 scene(vec3 d){vec3 ax=normalize(vec3(${axis.map(v => v.toFixed(3))}));float
  return tone(c);}`)
 
 // 🌅 Planet-side sky: scattering gradient, lit cloud decks, mountain silhouettes, moons
-const sky = ({ zen, hor, low, sunDir, sunCol, cloud, cloudDark, cover, moons = [], ridgeCol, peaks = 1, starK = 0, sea = false }) => main(/* glsl */`
+const sky = ({ zen, hor, low, sunDir, sunCol, cloud, cloudDark, cover, moons = [], ridgeCol, peaks = 1, starK = 0, sea = false, aurora = 0, ring }) => main(/* glsl */`
 float cl(vec3 d,float h){vec3 p=d*(h/max(d.y+.06,.03));return fbm(vec3(p.x*.55+fbm(vec3(p.x,1.,p.z)*.35,4)*1.6,3.,p.z*1.1),8);}
 vec3 scene(vec3 d){vec3 S=normalize(vec3(${sunDir}));float y=d.y;float su=max(dot(d,S),0.);
  vec3 c=mix(vec3(${hor}),vec3(${zen}),pow(clamp(y,0.,1.),.5));c=mix(c,vec3(${low}),exp(-max(y,0.)*14.)*.75);c+=vec3(${sunCol})*(pow(su,6.)*.35+pow(su,60.)*.7+pow(su,1800.)*14.)*smoothstep(-.12,.03,y);
  c+=stars(d,.7)*${starK.toFixed(2)}*smoothstep(.05,.6,y);
+ ${aurora ? `{vec3 A=vec3(0);for(int i=0;i<26;i++){float h=.55+float(i)*.045;vec3 p=d*(h/max(d.y+.10,.05));vec2 w=vec2(fbm(vec3(p.xz*.55,3.),4),fbm(vec3(p.zx*.55,8.),4))-.5;float n=ridge(vec3(p.xz*.42+w*1.9,1.),4);float v=pow(smoothstep(.55,.98,n),2.);float k=float(i)/26.;float ray=.55+.75*n3(vec3((p.xz+w*3.)*9.,2.));A+=v*ray*mix(mix(vec3(.08,1.,.55),vec3(.10,.75,1.),smoothstep(.1,.5,k)),vec3(.75,.18,1.),smoothstep(.45,1.,k))*exp(-k*2.1);}c+=A*${aurora.toFixed(2)}*smoothstep(.02,.22,y)*.11;}` : ''}
+ ${ring ? `{vec3 M=normalize(vec3(${ring.dir})),N=normalize(vec3(${ring.n}));float t=dot(M,N)/dot(d,N);vec3 P=d*t-M;float r=length(P)/sin(${ring.r});bool front=t>0.&&t<1.;float a=acos(clamp(dot(d,M),-1.,1.));if(t>0.&&r>1.28&&r<2.35){float b=fbm(vec3(r*17.,1.,2.),5);float gap=smoothstep(.02,.05,abs(r-1.86));float sh=smoothstep(-.2,.3,1.-step(0.,dot(P,-S))*smoothstep(1.25,.9,length(P-S*dot(P,S))/sin(${ring.r})));float m=smoothstep(1.28,1.36,r)*smoothstep(2.35,2.2,r)*(.25+.95*b)*gap;if(front||a>${ring.r})c=mix(c,vec3(${ring.col})*(.3+1.2*b)*(.25+.75*sh),m*.85);}}` : ''}
  ${moons.map(m => `{vec3 M=normalize(vec3(${m.dir}));float a=acos(clamp(dot(d,M),-1.,1.));if(a<${m.r}){vec3 u=normalize(cross(M,vec3(0,1,0))),v=cross(u,M);vec2 q=vec2(dot(d,u),dot(d,v))/sin(${m.r});float z=sqrt(max(0.,1.-dot(q,q)));vec3 n=u*q.x+v*q.y-M*z;float l=max(dot(n,S),0.);vec3 b=vec3(${m.col})*(.45+.8*fbm(n*${m.f ?? '4.'},6));${m.band ? 'b*=.7+.6*fbm(vec3(0.,(q.y+q.x*.25)*9.+fbm(n*3.,4)*.8,0.),4);' : ''}c=mix(c,c*.72+b*l*1.3,smoothstep(0.,.03,z)*.92);}}`).join('\n')}
  if(y>-.02){for(int i=0;i<3;i++){float h=1.1+float(i)*.9;float n=cl(d,h);float m=smoothstep(${(1 - cover).toFixed(2)},${(1 - cover + .24).toFixed(2)},n)*smoothstep(-.01,.10,y);float n2=cl(normalize(d+S*.05),h);float lit=clamp(.55+(n-n2)*6.,0.,1.);
   vec3 cc=mix(vec3(${cloudDark}),vec3(${cloud}),lit)+vec3(${sunCol})*pow(su,5.)*.7*lit;c=mix(c,cc,m*(.78-.18*float(i)));}}
@@ -49,6 +51,31 @@ vec3 scene(vec3 d){vec3 S=normalize(vec3(${sunDir}));float y=d.y;float su=max(do
  for(int i=0;i<5;i++){float fi=float(i);float hh=(ridge(vec3(cp*(2.2+fi*1.3),fi*9.),7)*.30*${peaks.toFixed(2)}*(1.-fi*.13)-.075-fi*.03);if(y<hh){float fog=1.-fi*.2;float tex=fbm(vec3(cp*30.,y*90.)+fi,5);vec3 rc=vec3(${ridgeCol})*(.45+tex*.9)*(.6+.7*max(dot(normalize(vec3(d.x,.35,d.z)),S),0.));c=mix(rc,mix(vec3(${low}),vec3(${hor}),.45)+vec3(${sunCol})*pow(su,4.)*.3,fog*.82*exp(-max(hh-y,0.)*3.));}}
  ${sea ? `if(y<-.015){vec3 r=vec3(d.x,-y,d.z);float w=ridge(vec3(d.xz/max(-y,.02)*2.2,1.),6);c=mix(vec3(${zen})*.35,mix(vec3(${hor}),vec3(${zen}),.45),pow(1.+y,7.))*(.75+.5*w)+vec3(${sunCol})*pow(max(dot(normalize(r+vec3(0,(w-.5)*.3,0)),S),0.),40.)*1.6;}` : `if(y<-.16)c=mix(c,vec3(${ridgeCol})*.35*(.6+fbm(d*20.,6)),smoothstep(-.16,-.3,y));`}
  return tone(c*c*.55/(c+.35)+c*.16);}`)
+
+// 🌞 The Sunforge: a star so close it is a wall of boiling light, with loops of fire rising off its edge
+const star = () => main(/* glsl */`
+vec3 heat(float k){return vec3(.75,.10,.012)*smoothstep(0.,.45,k)*.75+vec3(1.,.36,.06)*smoothstep(.38,.85,k)*.95+vec3(1.,.80,.48)*smoothstep(.80,1.2,k)*1.9;}
+vec3 scene(vec3 d){vec3 C=normalize(vec3(-.25,.10,-1.));float R=.74;float a=acos(clamp(dot(d,C),-1.,1.));vec3 u=normalize(cross(C,vec3(0,1,0))),v=cross(u,C);float ang=atan(dot(d,v),dot(d,u));vec3 cp=vec3(cos(ang),sin(ang),0.);
+ vec3 c=stars(d,.55)*.45+vec3(.006,.003,.004);float ne=fbm(d*2.2+fbm(d*3.,5)*1.6+9.,7);c+=mix(vec3(.10,.012,.03),vec3(.30,.07,.02),ne)*smoothstep(.45,.85,ne)*(.12+1.0*exp(-a*1.1))*.8;
+ float fl=fbm(cp*3.+vec3(0,0,a*2.2),7),st=pow(ridge(cp*5.+vec3(0,0,a*.8),6),1.6);float h=max(a-R,0.);
+ c+=vec3(1.,.40,.12)*(exp(-h*9.)*1.0+exp(-h*2.8)*.16)*(.25+1.1*st+.4*fl)+vec3(1.,.5,.2)*.012/(h+.05);
+ for(int i=0;i<7;i++){float fi=float(i),c0=fi*.9+h1(vec3(fi,2.,1.))*.6-3.1,w=.07+.10*h1(vec3(fi,7.,3.));float da=mod(ang-c0+PI,2.*PI)-PI;float q=length(vec2(da*.74/w,(a-R)/(w*(.7+.7*h1(vec3(fi,4.,8.)))))*1.)+ (fbm(vec3(da*14.,a*14.,fi),5)-.5)*.5;float L=exp(-pow((q-1.)*13.,2.))+.45*exp(-pow((q-.80)*16.,2.))+.3*exp(-pow((q-1.16)*18.,2.));if(a>R-.02)c+=vec3(1.,.34,.10)*L*1.9*smoothstep(.0,.35,ne+.1);}
+ if(a<R){float mu=sqrt(max(0.,1.-pow(sin(a)/sin(R),2.)));vec3 n=normalize(u*dot(d,u)/sin(R)+v*dot(d,v)/sin(R)+C*-mu);vec3 w=vec3(fbm(n*3.+1.,5),fbm(n*3.+6.,5),fbm(n*3.+12.,5))-.5;
+  float g=ridge(n*9.+w*3.2,7),g2=fbm(n*34.+w*7.,5),spot=smoothstep(.60,.76,fbm(n*2.6+w*1.6+4.,6));float k=.42+.34*g+.24*g2;k*=mix(1.,.30,spot);k+=pow(ridge(n*4.+w*2.5+7.,6),4.)*.5;c=heat(k*(.62+.42*mu))*(.62+.45*pow(mu,.5));c+=vec3(1.,.45,.15)*pow(1.-mu,3.)*.7;}
+ return tone(c*.82);}`)
+
+// 🌀 The Between: inside the Crown Gate's passage. Walls of streaming light run from a bright mouth behind to a black hole ahead
+const between = () => main(/* glsl */`
+vec3 scene(vec3 d){vec3 F=vec3(0,0,-1.);float a=acos(clamp(dot(d,F),-1.,1.));float ang=atan(d.y,d.x);float depth=cos(a)/(sin(a)+.05);
+ float tw=ang+depth*.34+.9*sin(depth*.5);vec3 q=vec3(cos(tw),sin(tw),0.);vec3 p=q*1.7+vec3(0,0,depth*.9);vec3 w=vec3(fbm(p*1.1,5),fbm(p*1.1+5.,5),fbm(p*1.1+9.,5))-.5;
+ float str=pow(ridge(vec3(q.xy*7.+w.xy*2.,depth*.35+w.z),7),2.2),fine=pow(ridge(vec3(q.xy*24.+w.yz*3.,depth*.5),5),4.);float cl=fbm(p*1.5+w*2.4,8);
+ vec3 cA=vec3(.10,.42,1.),cB=vec3(.62,.14,1.),cC=vec3(.10,1.,.85);float m=fbm(q*1.3+vec3(0,0,depth*.3)+4.,4);vec3 col=mix(cA,cB,smoothstep(.38,.62,m));col=mix(col,cC,smoothstep(.60,.78,m)*.8);
+ vec3 c=col*(pow(smoothstep(.34,.86,cl),2.)*.55+str*.34*smoothstep(.35,.75,cl)+fine*.42);c=c*c*1.3/(c+.25)+c*.10;c*=.5+.6*smoothstep(0.,1.2,a)*smoothstep(PI,PI*.62,a);c+=stars(d,.5)*.35;
+ {float r=a;vec3 disk=vec3(0);float y=d.y+.16*d.x,x=d.x-.16*d.y;float rr=length(vec2(x,y/.17));float sp=atan(y/.17,x);if(a<1.3){float b=fbm(vec3(cos(sp+rr*6.)*rr*9.,sin(sp+rr*6.)*rr*9.,1.),6);float dk=smoothstep(.20,.27,rr)*smoothstep(.95,.30,rr)*(.35+1.1*b);bool inFront=y<0.;float H=.155;disk=mix(vec3(1.,.28,.06),vec3(1.,.74,.42),smoothstep(.75,.22,rr))*dk*1.5*(1.-.45*x/.6);
+   float ring=exp(-pow((r-H*1.13)*90.,2.))*2.6+exp(-pow((r-H*1.32)*26.,2.))*.9;float bend=exp(-pow((r-H*1.55)*15.,2.))*(.35+.8*fbm(vec3(cos(ang)*6.,sin(ang)*6.,r*20.),5));
+   float hole=smoothstep(H*1.04,H,r);c=mix(c*(.35+.65*smoothstep(H,H*4.,r)),vec3(0),hole);c+=vec3(1.,.72,.42)*(ring+bend)*(1.-hole);if(inFront||r>H*1.02)c+=disk;c+=vec3(1.,.45,.18)*.010/(r*r+.03)*(1.-hole);}}
+ {float e=PI-a;c+=vec3(1.,.28,.12)*(.03/(e*e+.02))*.8+vec3(1.,.8,.6)*exp(-e*e*60.)*1.2;}
+ return tone(c*.95);}`)
 
 // 🏭 Inside the machine world: a hollow planet of plates, trenches and red light
 const machine = () => main(/* glsl */`
@@ -69,6 +96,9 @@ export const panoramas = {
   the_veil: nebula({ scale: 1.25, warp: 2.3, dens: .62, cols: ['.30,.07,.52', '.06,.20,.50', '1.,.42,.85'], seed: 58, gain: .95, dust: 1.1, star: .6, sun: '.2,.35,-.9', sunCol: [.9, .6, 1], sunK: .55 }),
   iron_line: nebula({ scale: 1.6, warp: 2., dens: .47, cols: ['.38,.035,.025', '.16,.03,.07', '1.,.30,.12'], band: 1.3, axis: [.3, .7, -.6], seed: 77, gain: .9, dust: 1.3, sun: '-.7,.15,-.6', sunCol: [1, .42, .25], sunK: .8 }),
   crown_gate: nebula({ scale: 1.45, warp: 2.4, dens: .54, cols: ['.45,.05,.02', '.50,.20,.04', '1.,.66,.25'], seed: 101, gain: .85, dust: 1.4, star: .7, core: { dir: '0.,.06,-1.', col: '1.,.20,.05' } }),
+  glasswater: sky({ zen: '.010,.022,.070', hor: '.10,.27,.42', low: '.34,.62,.74', sunDir: '.75,.16,-.55', sunCol: '.75,.92,1.', cloud: '.42,.62,.78', cloudDark: '.035,.07,.13', cover: .27, ridgeCol: '.20,.34,.46', peaks: 1.25, starK: 1.1, aurora: 4.2, moons: [{ dir: '-.52,.50,-.86', r: '.235', col: '.95,.72,.52', band: true, f: '2.5' }, { dir: '.30,.55,-.75', r: '.035', col: '.8,.85,.9' }], ring: { dir: '-.52,.50,-.86', r: '.235', n: '.34,.86,.42', col: '1.,.86,.68' } }),
+  sunforge: star(),
+  the_between: between(),
   machine_world: machine(),
   haven_dawn: sky({ zen: '.05,.13,.36', hor: '.75,.50,.42', low: '1.25,.72,.42', sunDir: '.1,.09,-1.', sunCol: '1.,.74,.45', cloud: '1.1,.72,.58', cloudDark: '.20,.20,.33', cover: .47, ridgeCol: '.09,.11,.17', peaks: .8, starK: .5, sea: true, moons: [{ dir: '-.8,.5,-.5', r: '.085', col: '.85,.85,.9' }] }),
 }

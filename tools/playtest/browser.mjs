@@ -6,7 +6,7 @@ export const open = async ({ w = 1440, h = 810, init, ctx = {} } = {}) => {
   const page = await (await browser.newContext({ viewport: { width: w, height: h }, ...ctx })).newPage(), errors = []
   page.on('console', m => ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 400))); page.on('pageerror', e => errors.push('💥 ' + (e.stack ?? e.message).slice(0, 700)))
   await page.addInitScript(() => { window.__test = true }); if (init) await page.addInitScript(init)
-  await page.goto(URL_); await page.waitForFunction(() => window.__game?.mode === 'title', null, { timeout: 45000 }).catch(() => errors.push('💥 never reached the title'))
+  await page.goto(URL_); await page.waitForFunction(() => window.__booted && window.__game?.mode === 'title', null, { timeout: 45000 }).catch(() => errors.push('💥 never reached the title'))
   return { browser, page, errors }
 }
 // Jump to a tier and stage, then freeze the clock so steps are exact

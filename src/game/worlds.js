@@ -1,5 +1,6 @@
 // 🌌 Level geometry for each tier. Every builder returns {root, update, collide, ray, bounds, ...}
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { V, rand, seeded, fbm, noise, smooth, lookQuat, onSphere, pick } from '../core/math.js'
 import { KIND } from '../engine/fx.js'
 
@@ -16,7 +17,7 @@ export const scatter = (assets, names, list) => {
   return g
 }
 const ROCKS = [1, 2, 3, 4, 5].map(i => 'asteroid_' + i), JUNK = ['debris_plate', 'debris_girder', 'debris_engine', 'debris_cabin']
-const field = (r, n, pos, size, keep = () => true) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const p = pos(r), s = size(r); if (keep(p, s * 10)) out.push({ p, q: spin(r), s, r: s * 9.2 }) } return out }
+export const field = (r, n, pos, size, keep = () => true) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const p = pos(r), s = size(r); if (keep(p, s * 10)) out.push({ p, q: spin(r), s, r: s * 9.2 }) } return out }
 
 // 🧱 Exact collision against big models. One short ray per frame is cheap
 const solidRay = meshes => {
@@ -24,7 +25,7 @@ const solidRay = meshes => {
   return (o, d, len) => { rc.set(o, d); rc.far = len; const h = rc.intersectObjects(meshes, true)[0]; return h ? { dist: h.distance, n: h.face.normal.clone().transformDirection(h.object.matrixWorld), p: h.point } : null }
 }
 const DIRS = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0)]
-const base = (root, { rocks = [], solids = [], name = '', bounds = { c: V(), r: 3000 }, update = () => {}, extra = () => null }) => {
+export const base = (root, { rocks = [], solids = [], name = '', rockName = 'Debris', bounds = { c: V(), r: 3000 }, update = () => {}, extra = () => null }) => {
   root.updateMatrixWorld(true)
   const near = [], cast = solidRay(solids); let t = 9, k = 0
   const refresh = (p, dt) => { t += dt; if (t > .25) { t = 0; near.length = 0; for (const a of rocks) if (!a.dead && a.p.distanceToSquared(p) < (900 + a.r) ** 2) near.push(a) } }
@@ -47,11 +48,11 @@ const base = (root, { rocks = [], solids = [], name = '', bounds = { c: V(), r: 
     if (solids.length) { const h = cast(o, d, best); if (h) { best = h.dist; struck.rock = null; struck.solid = true } }
     return best
   }
-  return { root, rocks, near, bounds, collide, ray, cast, struck, name, update: (dt, p) => { refresh(p, dt); update(dt, p) } }
+  return { root, rocks, near, bounds, collide, ray, cast, struck, name, rockName, update: (dt, p) => { refresh(p, dt); update(dt, p) } }
 }
 
 // 🛰 A war going on in the distance: capital ships out of reach, trading fire with someone. Nothing here can hurt anyone
-const warfare = (G0, ships, home, { every = .5, out = '#ff5a2a', back = '#7fd8ff' } = {}) => { let t = 1, burst = null; return (dt, G) => { t -= dt; if (!burst && t < 0) { const s = pick(ships), fromUs = Math.random() < .45; burst = { a: fromUs ? home : s, b: fromUs ? s : home, n: 3 + Math.floor(rand(6)), us: fromUs }; t = rand(every, every * 3) } if (!burst || (burst.w = (burst.w ?? 0) - dt) > 0) return; burst.w = .12; const from = (burst.a.position ?? burst.a).clone().add(onSphere(60)), to = (burst.b.position ?? burst.b).clone().add(onSphere(90)); G.tracer(from, to, burst.us ? back : out); if (--burst.n <= 0) { const c = to.clone(); G.after(from.distanceTo(to) / 1500, () => { G0.spawn(KIND.glow, c, { size: 260, life: .35, color: '#ffb070', power: 2 }); G0.spawn(KIND.fire, c, { size: 90, grow: 2.2, life: 1.1, color: '#ff7a2a', power: 1.6 }) }); burst = null } } }
+export const warfare = (G0, ships, home, { every = .5, out = '#ff5a2a', back = '#7fd8ff' } = {}) => { let t = 1, burst = null; return (dt, G) => { t -= dt; if (!burst && t < 0) { const s = pick(ships), fromUs = Math.random() < .45; burst = { a: fromUs ? home : s, b: fromUs ? s : home, n: 3 + Math.floor(rand(6)), us: fromUs }; t = rand(every, every * 3) } if (!burst || (burst.w = (burst.w ?? 0) - dt) > 0) return; burst.w = .12; const from = (burst.a.position ?? burst.a).clone().add(onSphere(60)), to = (burst.b.position ?? burst.b).clone().add(onSphere(90)); G.tracer(from, to, burst.us ? back : out); if (--burst.n <= 0) { const c = to.clone(); G.after(from.distanceTo(to) / 1500, () => { G0.spawn(KIND.glow, c, { size: 260, life: .35, color: '#ffb070', power: 2 }); G0.spawn(KIND.fire, c, { size: 90, grow: 2.2, life: 1.1, color: '#ff7a2a', power: 1.6 }) }); burst = null } } }
 
 // 🎆 Tier 1: Ringhold Station above Haven
 const station = ({ assets, fx }) => {
@@ -75,44 +76,54 @@ const belt = ({ assets }) => {
   const arena = field(r, 90, q => end.clone().add(V(q() - .5, (q() - .5) * .6, q() - .5).normalize().multiplyScalar(330 + q() * 1100)), q => 1.2 + q() ** 2 * 8, clear)
   const rocks = [...tube, ...arena]; root.add(scatter(assets, ROCKS, rocks))
   const gates = Array.from({ length: 13 }, (_, i) => { const u = (i + 1.4) / 14.4, p = curve.getPointAt(u), d = curve.getTangentAt(u), o = place(assets, 'navgate', p, { s: 1.5 }); o.quaternion.copy(lookQuat(d)); root.add(o); return { p, d, o, state: 'wait' } })
-  return { ...base(root, { rocks, bounds: { c: V(0, 0, -2600), r: 3900 } }), gates, arena: end }
+  return { ...base(root, { rocks, rockName: 'Rock', bounds: { c: V(0, 0, -2600), r: 3900 } }), gates, arena: end }
 }
 
-// 🏜 Tier 3: a canyon carved by noise around a winding path
-export const pathX = z => 190 * Math.sin(z / 560) + 85 * Math.sin(z / 247 + 1)
+// 🏜 Land carved by noise around a winding path. Kharos is sandstone; the ice moon uses the same builder with its own shape and paint
+const pathX = z => 190 * Math.sin(z / 560) + 85 * Math.sin(z / 247 + 1)
 const PYLONS = [-1700, -3500, -5300]
 const basin = z => Math.max(...PYLONS.map(p => 1 - smooth(120, 420, Math.abs(z - p))))
-export const ground = (x, z) => {
+const ground = (x, z) => {
   const d = Math.abs(x - pathX(z)), w = 92 + 46 * noise(z / 210, 3) + basin(z) * 130, n = fbm(x / 130, z / 130, 4)
   const wall = smooth(w * .78, w + 105, d), terrace = Math.floor(wall * 4 + n * .8) / 4
   return n * 20 - 8 + (wall * .72 + terrace * .28) * (225 + 120 * noise(x / 300 + 9, z / 300)) + smooth(300, 1400, d) * 190 * n
 }
-const canyon = ({ assets, fx, sun }) => {
+const LAYERS = `float wob=nn(vW*.018)*26.+nn(vW*.07)*6.,st=nn(vec3(0.,(vW.y+wob)*.16,0.)),fi=nn(vec3(0.,(vW.y+wob)*.85,3.)),flat_=smoothstep(.55,.9,vUp.y);
+diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*.62,.6);vec3 rock=mix(vec3(.62,.34,.24),vec3(1.5,1.18,.92),smoothstep(.25,.75,st));rock*=.72+.5*fi;rock*=1.-.5*smoothstep(.09,.0,abs(st-.5));rock*=.8+.4*nn(vW*.35);
+diffuseColor.rgb*=mix(rock,vec3(1.35,1.02,.78)*(.85+.3*nn(vW*.12)),flat_);`
+export const terrain = ({ assets, fx, sun }, { pathX, ground, strips = 20, z0: top = 1000, paint, rough = '', shine = '', lo: LO, hi: HI, dk: DK, dust, rocks: mkRocks, solids = [], rockName, bounds, extraRoot, update: also = () => {} }) => {
   // 🌞 Sunlight is traced once per terrain point, so the walls throw real shadows across the canyon floor
   const lit = (x, y, z) => { let k = 1; for (let s = 14, i = 0; i < 9; i++, s *= 1.5) { const h = ground(x + sun.x * s, z + sun.z * s) - (y + sun.y * s); k = Math.min(k, 1 - smooth(-s * .05, s * .06, h)) } return k }
-  const root = new THREE.Group(), us = [-3200, -2100, -1400, -950, -680, -500, -400]; for (let u = -330; u <= 330; u += assets.lite ? 15 : 9.5) us.push(u); us.push(400, 500, 680, 950, 1400, 2100, 3200)
+  const root = extraRoot ?? new THREE.Group(), us = [-3200, -2100, -1400, -950, -680, -500, -400]; for (let u = -330; u <= 330; u += assets.lite ? 15 : 9.5) us.push(u); us.push(400, 500, 680, 950, 1400, 2100, 3200)
   const mat = assets.materials.rock.clone(); mat.vertexColors = true; mat.envMapIntensity = .4; mat.normalScale.set(.55, .55); mat.map = mat.map.clone(); mat.normalMap = mat.normalMap.clone(); [mat.map, mat.normalMap].forEach(t => { t.repeat.set(.42, .42); t.needsUpdate = true })
   // 🪨 Layered sandstone, drawn per pixel: hard and soft bands, dark seams, dust on the ledges, and a fine grain up close
-  mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vUp=normal;')
+  mat.customProgramCacheKey = () => paint + rough + shine; mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vUp=normal;')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;varying vec3 vUp;float hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float nn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat wob=nn(vW*.018)*26.+nn(vW*.07)*6.,st=nn(vec3(0.,(vW.y+wob)*.16,0.)),fi=nn(vec3(0.,(vW.y+wob)*.85,3.)),flat_=smoothstep(.55,.9,vUp.y);
-diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*.62,.6);vec3 rock=mix(vec3(.62,.34,.24),vec3(1.5,1.18,.92),smoothstep(.25,.75,st));rock*=.72+.5*fi;rock*=1.-.5*smoothstep(.09,.0,abs(st-.5));rock*=.8+.4*nn(vW*.35);
-diffuseColor.rgb*=mix(rock,vec3(1.35,1.02,.78)*(.85+.3*nn(vW*.12)),flat_);`) }
-  const lo = new THREE.Color('#7a3016'), hi = new THREE.Color('#e39a63'), dk = new THREE.Color('#4a1a10'), c = new THREE.Color(), L = 400, step = assets.lite ? 20 : 12.5, nz = L / step
-  for (let k = 0; k < 20; k++) {
-    const z0 = 1000 - k * L, pos = [], uv = [], col = [], idx = []
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${paint}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${shine}`) }
+  const lo = new THREE.Color(LO), hi = new THREE.Color(HI), dk = new THREE.Color(DK), c = new THREE.Color(), L = 400, step = assets.lite ? 20 : 12.5, nz = L / step
+  for (let k = 0; k < strips; k++) {
+    const z0 = top - k * L, pos = [], uv = [], col = [], idx = []
     for (let j = 0; j <= nz; j++) { const z = z0 - j * step; let arc = 0, px = null, py = 0
       us.forEach(u => { const x = pathX(z) + u, y = ground(x, z); if (px != null) arc += Math.hypot(x - px, y - py); px = x; py = y; pos.push(x, y, z); uv.push(arc / 30, z / 30)
         const band = .5 + .5 * Math.sin(y * .11 + fbm(x / 90, z / 90, 2) * 5); c.copy(lo).lerp(hi, band * .55 + y / 800).lerp(dk, y < 14 ? .35 : 0); const shade = .42 + .58 * lit(x, y + 2, z); c.multiplyScalar(shade); if (shade < .9) c.b *= 1 + (1 - shade) * .5; col.push(c.r, c.g, c.b) }) }
     for (let j = 0; j < nz; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1) }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); root.add(new THREE.Mesh(g, mat))
   }
-  const r = seeded(31), rocks = field(r, 110, q => { const z = 300 - q() * 6600, x = pathX(z) + (q() - .5) * 260; return V(x, ground(x, z) + 2, z) }, q => .4 + q() ** 2 * 1.5); root.add(scatter(assets, ROCKS, rocks))
+  const rocks = mkRocks(root)
   const normal = p => V(ground(p.x - 3, p.z) - ground(p.x + 3, p.z), 6, ground(p.x, p.z - 3) - ground(p.x, p.z + 3)).normalize(); let t = 0
   const extra = (p, rad) => { const h = ground(p.x, p.z) + rad; return p.y < h ? { n: normal(p), depth: (h - p.y) * .8, soft: true } : null }
-  const w = base(root, { rocks, extra, bounds: { c: V(0, 100, -2600), r: 3600 }, update: (dt, p) => { t += dt; if (t > .07) { t = 0; fx.spawn(KIND.smoke, V(p.x + rand(-160, 160), p.y + rand(-50, 60), p.z - rand(120, 420)), { size: rand(14, 40), life: 2.4, color: '#7a3c20', alpha: .16, vel: V(rand(12, 30), 2, 0) }) } } })
+  const w = base(root, { rocks, rockName, solids, extra, bounds, update: (dt, p) => { also(dt, p); t += dt; if (t > .07) { t = 0; fx.spawn(KIND.smoke, V(p.x + rand(-160, 160), p.y + rand(-50, 60), p.z - rand(120, 420)), { size: rand(14, 40), life: 2.4, color: dust, alpha: .16, vel: V(rand(12, 30), 2, 0) }) } } })
   const ray = (o, d, len) => { let b = w.ray(o, d, len); const p = V(); for (let s = 20; s < b; s += 24) { p.copy(o).addScaledVector(d, s); if (p.y < ground(p.x, p.z)) { w.struck.rock = null; w.struck.solid = false; return s - 12 } } return b }
-  return { ...w, ray, pylons: PYLONS, ceiling: 300, dispose: () => root.children.forEach(m => m.geometry?.attributes.uv && m.material === mat && m.geometry.dispose()) }
+  return { ...w, ray, pathX, ground, ceiling: 300, dispose: () => root.children.forEach(m => m.geometry?.attributes.uv && m.material === mat && m.geometry.dispose()) }
+}
+
+// 🌉 Stone or ice grown right across a canyon, high enough to fly under
+export const arches = (path, zs, { y: Y = 232, r: R = 15, chip = 16 } = {}) => mergeGeometries(zs.map((z, i) => { const x = path(z), y = Y + (i % 2) * 16, c = new THREE.CatmullRomCurve3([V(x - 250, y - 105, z - 30), V(x - 130, y - 18, z + 10), V(x, y + 12, z + 24), V(x + 130, y - 14, z), V(x + 260, y - 100, z - 26)]), g = new THREE.TubeGeometry(c, 40, R, 9), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const q = V().fromBufferAttribute(p, k), b = fbm(q.x / 22 + 9, q.z / 22 + q.y / 15, 3); p.setXYZ(k, q.x + (b - .45) * chip, q.y - Math.max(0, b - .3) * 34, q.z + (b - .45) * chip) } const flat = g.toNonIndexed(); flat.computeVertexNormals(); return flat }))
+
+const canyon = ctx => {
+  const extraRoot = new THREE.Group(), stone = new THREE.Mesh(arches(pathX, [-700, -2350, -2900, -4300], { r: 21, chip: 24 }), new THREE.MeshStandardMaterial({ color: '#a4532c', roughness: .95, flatShading: true })); extraRoot.add(stone)
+  const rocks = root => { const r = seeded(31), list = field(r, 110, q => { const z = 300 - q() * 6600, x = pathX(z) + (q() - .5) * 260; return V(x, ground(x, z) + 2, z) }, q => .4 + q() ** 2 * 1.5); root.add(scatter(ctx.assets, ROCKS, list)); return list }
+  return { ...terrain(ctx, { pathX, ground, paint: LAYERS, lo: '#7a3016', hi: '#e39a63', dk: '#4a1a10', dust: '#7a3c20', rocks, extraRoot, solids: [stone], rockName: 'Rock', bounds: { c: V(0, 100, -2600), r: 3600 } }), pylons: PYLONS }
 }
 
 // 💜 Tier 4: ship graveyard in the nebula
@@ -139,13 +150,14 @@ const dreadnought = ({ assets, fx }) => {
 
 // 👑 Tier 6: the Crown Gate with a live portal
 const PORTAL = `uniform float t,o;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-void main(){vec2 p=u*2.-1.;float r=length(p);if(r>1.)discard;float a=atan(p.y,p.x);float s=n(vec2(a*2.5+r*7.-t*.7,r*5.-t*1.3))*.6+n(vec2(a*6.-r*9.+t,r*12.-t*2.))*.4;a=s;
+void main(){vec2 p=u*2.-1.;float r=length(p);if(r>1.)discard;float w=r*5.-t*.6,x=t*.9-r*8.;vec2 q=mat2(cos(w),sin(w),-sin(w),cos(w))*p,d=mat2(cos(x),sin(x),-sin(x),cos(x))*p;float s=n(q*5.+9.)*.6+n(d*12.+31.)*.4;
 vec3 c=mix(vec3(.5,.05,.02),vec3(1.5,.62,.2),smoothstep(.35,.8,s));c=mix(c,vec3(1.9,1.5,1.05),smoothstep(.45,0.,r)*.75+smoothstep(.72,.95,s)*.5);gl_FragColor=vec4(c*o*(1.-smoothstep(.93,1.,r)),(.55+s*.4)*o);
 #include <colorspace_fragment>
 }`
+export const portalOf = (r, o = 1) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, o: { value: o } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: PORTAL, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.renderOrder = 5; return m }
 const gate = ({ assets }) => {
   const r = seeded(67), root = new THREE.Group(), c = V(0, 0, -900), ring = place(assets, 'crowngate', c, { s: 1.15 }); root.add(ring)
-  const portal = new THREE.Mesh(new THREE.CircleGeometry(300, 64), new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, o: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: PORTAL, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); portal.position.copy(c); portal.renderOrder = 5; root.add(portal)
+  const portal = portalOf(300); portal.position.copy(c); root.add(portal)
   const junk = field(r, 80, q => V((q() - .5) * 2800, (q() - .5) * 1300, 1100 - q() * 3200), q => 1 + q() * 3, p => Math.abs(p.z - c.z) > 190 || Math.hypot(p.x, p.y) > 620); root.add(scatter(assets, JUNK, junk))
   const spots = [45, 135, 225, 315].map(a => { const k = a * Math.PI / 180; return V(Math.cos(k) * 322, Math.sin(k) * 322, c.z + 86) }), forts = [0, 120, 240].map(a => { const k = (a + 90) * Math.PI / 180; return V(Math.cos(k) * 560, Math.sin(k) * 380, c.z + 240) })
   return { ...base(root, { rocks: junk.map(j => ({ ...j, r: j.s * 4 })), name: 'The Crown Gate: shoot the gold targets on it', solids: [ring], bounds: { c, r: 2600 }, update: dt => { portal.material.uniforms.t.value += dt; ring.rotation.z += dt * .0 } }), gateAt: c, gateR: 285, spots, forts, portal }
@@ -179,5 +191,5 @@ const core = ({ assets, fx }) => {
   return { ...w, ray, blades, axis, primeAt: at }
 }
 const sky = () => base(new THREE.Group(), {})
-export const WORLDS = Object.freeze({ sky, station, belt, canyon, wrecks, dreadnought, gate, core })
-export const EXTRA_MODELS = Object.freeze({ sky: [], station: ['bulwark', ...JUNK], belt: ROCKS, canyon: ROCKS, wrecks: JUNK, dreadnought: JUNK, gate: JUNK, core: [] })
+export const HOMES = Object.freeze({ sky, station, belt, canyon, wrecks, dreadnought, gate, core })
+export { ROCKS, JUNK }

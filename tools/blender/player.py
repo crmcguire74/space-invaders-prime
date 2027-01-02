@@ -136,7 +136,29 @@ def cockpit():
         for i in range(7): k.turned([(0, .008), (.004, .006)], 'grey', n=8, M=at(s*(.77+i*.03), 1.47-i*.065, -.14+i*.11) @ rot(90))
     # overhead panel, just out of sight on a flat screen
     k.box((0, .5, .74), (.56, .5, .07), 'dark', r=(-14, 0, 0)); k.box((0, .5, .70), (.5, .44, .02), 'gun', r=(-14, 0, 0)); switches(0, .5, .685, 8, 6, .055, .066, 76)
+    # ✨ Trim that gives the cabin its depth: piping, pistons, padding, hazard marks, conduit
+    for s in (-1, 1):
+        k.tube((s*.83, 1.5, -.2), (s*1.01, 1.13, .5), .012, .012, 8, 'brass'); k.tube((s*.845, 1.47, -.14), (s*.94, 1.28, .2), .022, .022, 10, 'gun')
+        for i in range(5): k.box((s*1.1, .86-i*.2, .64), (.1, .15, .07), 'black', r=(0, s*24, 0)); k.box((s*1.085, .86-i*.2, .6), (.012, .09, .01), 'brass', r=(0, s*24, 0))
+        for i in range(7): k.box((s*(1.19-i*.0), .72-i*.05, -.262), (.1, .022, .01), 'gorange' if i % 2 else 'black', r=(0, 0, s*32), bevel=0)
+        k.tube((s*.3, 1.18, -.27), (s*.78, 1.02, -.3), .014, .014, 8, 'rust'); k.tube((s*.3, 1.15, -.285), (s*.8, .98, -.315), .011, .011, 8, 'wred')
+        k.turned([(0, .07), (.02, .075), (.03, .055)], 'gun', n=20, M=at(s*.31, 1.07, -.215) @ rot(90)); k.ring(.062, .008, .012, n=24, col='brass', M=at(s*.31, 1.07, -.184) @ rot(90))
+        for i in range(3): k.turned([(0, .023), (.014, .023)], 'black', n=14, M=at(s*(.27+i*.07), .914, -.248) @ rot(-10)); k.ring(.0165, .0026, .003, n=16, col=('gcyan', 'gorange', 'ggreen')[i], M=at(s*(.27+i*.07), .912, -.248) @ rot(-10), bevel=0); a = (-.6, .5, 1.2)[i]*s; k.bar((s*(.27+i*.07), .91, -.248), (s*(.27+i*.07)+math.sin(a)*.012, .91, -.248+math.cos(a)*.012), .003, 'gwhite', bevel=0)
+        k.tube((s*.14, .12, .84), (s*.16, 1.1, .7), .012, .012, 6, 'wred'); k.tube((s*.18, .12, .83), (s*.2, 1.08, .69), .012, .012, 6, 'brass')
+    for i in range(6): k.box((0, .2+i*.15, .835-i*.0235), (.17, .1, .03), 'black', r=(-8, 0, 0)); k.box((0, .2+i*.15, .815-i*.0235), (.04, .05, .01), 'gwhite' if i == 2 else 'brass', r=(-8, 0, 0))
     K['cockpit'] = k
+    # 💡 Light strips the game colours: calm blue, orange on boost, red when hurt
+    l = Kit('accent', uv=1, bevel=0, seed=7)
+    for s in (-1, 1):
+        for a, b in (((.2, .955, -.19), (.24, .955, -.19)), ((.3, .952, -.196), (.77, .808, -.196)), ((1.13, .78, -.27), (1.12, -.3, -.24)), ((.66, 1.585, -.2), (.895, 1.13, .56)), ((.97, 1.04, .56), (1.07, .1, .62)), ((.82, .95, -.56), (.86, -.1, -.5)), ((.22, .9, -.72), (.2, .36, -.9))): l.bar((a[0]*s, a[1], a[2]), (b[0]*s, b[1], b[2]), .011, 'gwhite', bevel=0)
+        l.ring(.05, .006, .006, n=24, col='gwhite', M=at(s*.31, 1.07, -.182) @ rot(90), bevel=0)
+    K['accent'] = l
+    # 🕊 A brass Peregrine on a chain. Marrow's, once. It swings as the ship turns
+    c = Kit('charm', uv=.3, bevel=.0015, seed=8)
+    for i in range(9): c.ring(.0065, .0022, .0022, n=8, col='brass', M=at(0, 0, -.008-i*.0115) @ rot(0, 0, 90*(i % 2)))
+    c.loft([sec(y, w, h, z=-.15) for y, w, h in ((.05, .002, .002), (.02, .012, .009), (-.02, .016, .012), (-.035, .008, .006))], 'brass'); c.ring(.01, .003, .003, n=10, col='brass', M=at(0, 0, -.135) @ rot(0, 0, 90))
+    for s in (-1, 1): c.slab([(s*.005, .012, -.15, .004), (s*.05, -.022, -.153, .002), (s*.05, -.032, -.153, .002), (s*.005, -.02, -.15, .004)], 'brass')
+    K['charm'] = c
     # 🕹 flight sticks with gloved hands; origin is the pivot
     for name, s in (('stickL', -1), ('stickR', 1)):
         h = Kit(name, uv=.5, bevel=.004, seed=6); h.M = Matrix.Scale(-1, 4, (1, 0, 0)) if s < 0 else Matrix()
@@ -153,4 +175,4 @@ def cockpit():
         h.box((.11, -.24, .088), (.05, .12, .02), 'grey', r=(-24, 0, -18)); h.box((.11, -.24, .1), (.008, .09, .006), 'gorange', r=(-24, 0, -18))
         h.M = Matrix(); K[name] = h
     return K
-STICK_POS = {'stickL': (-.43, .5, -.72), 'stickR': (.43, .5, -.72)}
+STICK_POS = {'charm': (-.56, 1.3, .6), 'stickL': (-.43, .5, -.72), 'stickR': (.43, .5, -.72)}

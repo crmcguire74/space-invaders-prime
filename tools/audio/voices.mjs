@@ -15,6 +15,8 @@ const TAKES = [
   ['echo-a', 'ECHO', find('Three waves', 'Lock on', 'Commander, the', 'Nav gates', 'The rubble', 'There is a flight', 'The cockpit was', 'Keep below', 'Relay is', 'Rook. It was', 'Sensors are', 'One contact', 'Three. Two', 'The Sovereign', 'Rook, I have been', 'That part', 'I would like', 'It is collapsing', 'The Commander', 'The gate is shut', 'So are we')],
   ['echo-find', 'ECHO', find('Somebody behind')],
   ['echo-b', 'ECHO', find('I know this place', 'There it is', 'The eye opens', 'It is sealing', 'You asked', 'First, steering', 'Good. Now', 'Practice drones', 'Keep this one', 'Now the pulse', 'You can fly', 'Checks complete', 'Wave clear', 'That is the last', 'Nicely done', 'Another one', 'You are enjoying', 'Hull is', 'Rook, I would', 'Missile inbound', 'We are leaving', 'Rook. You are')],
+  ['voss-frontier', 'VOSS', find('And nobody', 'Then let us', 'Then Dane', 'Not today', 'Every plate')], ['marrow-log', 'MARROW', find('Marrow to', 'Day four', 'It is not going')], ['prime-mirror', 'THE PRIME', find('I remember the first', 'You taught')],
+  ['echo-frontier', 'ECHO', find('Glasswater.', 'Three drill', 'There is a cradle', 'Something is.', 'It is building', 'Four crucibles', 'It is leaving', 'The Prime felt', 'We are inside', 'That memory', 'Rook, that ship', 'It only knows', 'It flew', 'I can see the end')],
 ]
 // 📻 One sound per speaker: Voss and Marrow are on the radio, ECHO is the cockpit, the Prime is not human
 const END = 'loudnorm=I=-17:TP=-1.5:LRA=9,aresample=44100'

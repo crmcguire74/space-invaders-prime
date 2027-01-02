@@ -25,7 +25,12 @@ export const FLEET = f({
   generator:  f({ name: 'Shield generator', model: 'generator', ai: 'target', hp: 620, speed: 0, turn: 0, r: 20, hitY: 8, score: 1500, big: true }),
   bridge:     f({ name: 'Command bridge', model: null, ai: 'target', hp: 2000, speed: 0, turn: 0, r: 34, score: 5000, big: true }),
   anchor:     f({ name: 'Anchor node', model: 'anchor', ai: 'target', hp: 760, speed: 0, turn: 0, r: 16, scale: 1.2, score: 2000, big: true }),
+  rig:        f({ name: 'Drill rig', model: 'drillrig', ai: 'target', hp: 400, speed: 0, turn: 0, r: 18, hitY: 74, score: 2000, big: true }),
+  crucible:   f({ name: 'Crucible', model: 'crucible', ai: 'target', hp: 560, speed: 0, turn: 0, r: 30, score: 1800, big: true }),
+  engine:     f({ name: 'Dreadnought engine', model: null, ai: 'target', hp: 560, speed: 0, turn: 0, r: 30, score: 2500, big: true }),
   // 👑 bosses
+  mirror:     f({ name: 'The Mirror', model: 'peregrine', skin: 'mirror', ai: 'ace', hp: 1150, speed: 160, turn: 1.05, r: 17, fire: 1.05, burst: 5, dmg: 7, range: 850, missiles: 9, score: 15000, boss: true }),
+  shade:      f({ name: 'Shade', model: 'peregrine', skin: 'mirror', ai: 'fighter', hp: 45, speed: 165, turn: 1.3, r: 10, fire: 1.6, burst: 2, dmg: 5, range: 700, score: 400 }),
   devourer:   f({ name: 'The Devourer', model: 'devourer_head', ai: 'serpent', hp: 520, speed: 150, turn: .62, r: 13, scale: 1.5, fire: 2.6, burst: 1, dmg: 10, range: 900, score: 8000, boss: true, big: true }),
   segment:    f({ name: 'Armour segment', model: 'devourer_body', ai: 'attached', hp: 75, speed: 0, turn: 0, r: 13, scale: 1.5, score: 300 }),
   reaper:     f({ name: 'The Reaper', model: 'reaper', ai: 'ace', hp: 1300, speed: 155, turn: 1.0, r: 18, fire: 1.15, burst: 4, dmg: 8, range: 850, missiles: 7, score: 10000, boss: true }),

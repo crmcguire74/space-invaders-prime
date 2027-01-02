@@ -10,7 +10,8 @@ import { fitOf } from '../data/refits.js'
 import { createDust, createGlass, createClouds } from '../engine/space.js'
 import { createDamage } from '../engine/damage.js'
 import { createFoe, updateFoe, center } from './foes.js'
-import { WORLDS, EXTRA_MODELS, TUNNEL } from './worlds.js'
+import { TUNNEL } from './worlds.js'
+import { WORLDS, EXTRA_MODELS } from './places.js'
 import { STAGES } from './missions.js'
 
 export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
@@ -23,7 +24,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     assets, fx, audio, hud, rig, body, world: null, foes: [], bolts: [], missiles: [], drops: [], time: 0, diff: DIFFICULTY.pilot, vit: R.newVitals(), score: R.newScore(), tier: 0, stageIdx: 0, mission: null, clock: 0, active: false, target: null, lock: 0, view: 'cockpit', beats: PRIME_BEATS, comfort: true, power: 'even', fit: fitOf([]), did: { missile: 0, emp: 0, view: 0, find: 0 }, objective: '', tip: '',
     ship: { p: rig.position, q: rig.quaternion, v: V(), speed: 70, throttle: .55, boosting: false, surge: 0, gun: 0, side: 1, grace: 0, roll: 0 }, cam: { sx: 0, sy: 0, shake: 0 }, msg: { list: [], t: 0, now: null }, banT: 0, ban: '', warn: '', hurtT: 0, gap: 0,
   }
-  const RAMP = [.55, .7, .65, .85, .9, 1, 1] // gentler early tiers
+  const RAMP = [.55, .7, .65, .65, .85, .85, .9, 1, .95, 1] // gentler early tiers
   const S = G.ship, RED = new THREE.Color(), loud = p => R.clamp(1.25 - p.distanceTo(S.p) / 1100)
 
   // 💬 Story lines
@@ -51,7 +52,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   }
   const fire = dt => {
     S.gun -= dt; if (S.gun > 0) return
-    const pw = R.POWER[G.power]; S.gun = PLAYER.laser.rate * pw.rate; S.side *= -1
+    const pw = R.POWER[G.power]; S.gun = PLAYER.laser.rate * pw.rate * G.fit.rate; S.side *= -1
     const from = GUNS[S.side > 0 ? 1 : 0].clone().applyQuaternion(S.q).add(S.p), dir = (aimDir(from) ?? forward(S.q).multiplyScalar(800).add(S.p).sub(from)).normalize(), reach = G.world.ray(from, dir, PLAYER.laser.speed * PLAYER.laser.life)
     G.bolts.push({ p: from.clone(), prev: from.clone(), v: dir.clone().multiplyScalar(PLAYER.laser.speed), q: lookQuat(dir), life: reach / PLAYER.laser.speed, wall: reach < PLAYER.laser.speed * PLAYER.laser.life - 1, rock: G.world.struck?.rock, dmg: PLAYER.laser.dmg * pw.dmg * G.fit.laser, foe: false, w: pw.dmg > 1 ? 1.35 : 1, len: 16, color: BLUE })
     G.score = { ...G.score, shots: G.score.shots + 1 }; fx.glow(from, 3.4, '#7fe0ff', 2, .9); fx.light(from.clone().addScaledVector(dir, 3), '#59c8ff', 26, .09); audio.play('laser'); on.buzz(.25, 25, 'right')
@@ -117,10 +118,13 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     await Promise.all([assets.load([...models, ...EXTRA_MODELS[setup], 'missile', 'pickup_hull', 'pickup_missile', 'pickup_emp']), stage.setEnvironment(env, assets)])
     G.pano = env.pano; G.world = WORLDS[setup]({ assets, fx, sun: V(...(env.sun.key ?? env.sun.dir)).normalize() }); glass.tint(env.sun.color); clouds.set(env.ambient[0], env.sun.color, G.world.axis || G.world.ceiling ? 0 : env.clouds ?? .9); dust.set(...(env.dust ?? ['#cfe2ff', 1])); scene.add(G.world.root); S.aim = S.seek = null; S.p.set(...start); S.q.identity(); S.v.set(0, 0, -70); stage.update(S.p, 0); await stage.renderer.compileAsync(scene, camera)
   }
+  // 🧘 Empty the sky of ships and shots, and leave the place itself standing for a story scene
+  const calm = () => { G.foes.forEach(f => { f.dead = true; f.obj.removeFromParent(); f.segs?.forEach(s => s.obj.removeFromParent()) }); [...G.missiles, ...G.drops].forEach(m => m.obj.removeFromParent()); G.foes = []; G.bolts = []; G.missiles = []; G.drops = []; timers.length = 0; G.target = null; G.mission?.dispose?.(); G.mission = null; G.msg = { list: [], t: 0, now: null }; on.comms(null); hud.comms(null) }
   const load = async i => { const t = TIERS[i]; await loadSet(t.env, t.setup, t.models, t.start); G.tier = i; G.clock = t.clock; return t }
   const begin = (idx, { fresh = false } = {}) => {
     const t = TIERS[G.tier], st = t.stages[idx]; G.stageIdx = idx; S.aim = S.seek = null
-    if (fresh) { S.p.set(...t.start); S.q.identity(); S.speed = 90; S.throttle = .55; S.v.set(0, 0, -90); if (st.type === 'boss' && G.world.arena) S.p.copy(G.world.arena).add(V(0, 0, 820)); if (G.world.primeAt && idx > 0) S.p.copy(G.world.primeAt).add(V(0, 40, 800)) }
+    if (fresh) { S.p.set(...t.start); S.q.identity(); S.speed = 90; S.throttle = .55; S.v.set(0, 0, -90); if (st.start) S.p.set(...st.start); if (st.type === 'boss' && G.world.arena) S.p.copy(G.world.arena).add(V(0, 0, 820)); if (G.world.primeAt && idx > 0) S.p.copy(G.world.primeAt).add(V(0, 40, 800))
+      if (G.world.pathX) { const { pathX } = G.world, z = S.p.z; S.p.x = pathX(z); S.q.copy(lookQuat(V(pathX(z - 60) - pathX(z + 60), 0, -120))); S.v.copy(forward(S.q)).multiplyScalar(90) } }
     G.mission?.dispose?.(); G.mission = STAGES[st.type](G, st); G.objective = st.objective; G.tip = st.tip ?? ''; G.active = true; G.gap = 0; S.grace = 1.5; G.card = st.type === 'training' ? 0 : 6.5; G.say(st.say ?? [])
     audio.setSong(t.music); audio.set({ place: t.sound, hrtf: !!G.xr })
   }
@@ -144,7 +148,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   const fly = (dt, inp) => {
     const pw = R.POWER[G.power], comfy = G.xr && G.comfort ? .85 : 1, k = dt * comfy
     if (inp.set != null) S.throttle = inp.set; S.throttle = R.clamp(S.throttle + inp.throttle * dt * .9); S.boosting = inp.boost && (G.freeBoost || G.vit.energy > (S.boosting ? 1 : 12)); if (S.boosting && !S.was) audio.play('boost'); S.was = S.boosting
-    S.surge = Math.max(0, S.surge - dt * 1.2); const want = S.boosting ? PLAYER.boost * Math.max(1, pw.speed) : 45 + S.throttle * (PLAYER.max * pw.speed - 45) + S.surge * 70; S.speed = damp(S.speed, want, PLAYER.accel, dt); const slow = S.boosting ? .8 : 1.22 - .24 * S.throttle
+    S.surge = Math.max(0, S.surge - dt * 1.2); const want = S.boosting ? PLAYER.boost * Math.max(1, pw.speed) : 45 + S.throttle * (PLAYER.max * pw.speed * G.fit.thrust - 45) + S.surge * 70; S.speed = damp(S.speed, want, PLAYER.accel, dt); const slow = S.boosting ? .8 : 1.22 - .24 * S.throttle
     const want2 = steer(dt, inp), quick = S.seek ? (G.xr ? 1.15 : 1.7) : 1; S.ry = damp(S.ry ?? 0, want2.yaw, 7, dt); S.rp = damp(S.rp ?? 0, want2.pitch, 7, dt); S.rr = damp(S.rr ?? 0, inp.roll, 8, dt)
     // Level the horizon gently, and lean into turns
     const right = T.set(1, 0, 0).applyQuaternion(S.q).y, up = V(0, 1, 0).applyQuaternion(S.q).y, steep = Math.abs(forward(S.q).y), bank = Math.atan2(right, up), lean = S.ry * (G.xr ? .16 : .42)
@@ -156,7 +160,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     S.v.lerp(T.copy(FWD).applyQuaternion(S.q).multiplyScalar(S.speed), 1 - Math.exp(-5.5 * dt))
     const c = G.world.collide(S.p, S.v, dt); S.p.addScaledVector(S.v, dt); S.grace -= dt
     if (c) { S.p.addScaledVector(c.n, c.depth + .4); const into = S.v.dot(c.n); if (into < 0) { S.v.addScaledVector(c.n, -into * 1.35); if (c.soft) { const f = forward(S.q), t = f.addScaledVector(c.n, Math.max(.06, -f.dot(c.n) * 1.05)).normalize(); S.aim = null; S.q.slerp(lookQuat(t), Math.min(1, dt * 7)) } else S.speed *= .55 } const hit = c.blade ? 34 : c.soft ? Math.min(16, Math.max(0, -into) * .12) : 24; if (hit > 3) { if (S.grace <= 0) fx.sparks(S.p.clone().addScaledVector(c.n, -5), 16, '#ffc070', 90); G.hurtPlayer(hit, S.p.clone().addScaledVector(c.n, -8)) } }
-    G.vit = R.tick(G.vit, dt, { boosting: S.boosting && !G.freeBoost, firing: false, power: pw, wait: G.fit.wait, tank: G.fit.tank }); audio.engine(.25 + S.speed / PLAYER.max * .55, S.boosting)
+    G.vit = R.tick(G.vit, dt, { boosting: S.boosting && !G.freeBoost, firing: false, power: pw, wait: G.fit.wait, tank: G.fit.tank, regen: G.fit.regen }); audio.engine(.25 + S.speed / PLAYER.max * .55, S.boosting)
   }
 
   // 🎯 Targeting
@@ -186,7 +190,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
       m.t += dt; const tgt = m.foe ? S.p : m.target && !m.target.dead ? center(m.target) : null; const to = tgt && T.subVectors(tgt, m.p).clone(); if (to) { const q = lookQuat(to), a = m.q.angleTo(q); if (a > .001) m.q.slerp(q, Math.min(1, (m.foe ? .95 : PLAYER.missile.turn + m.t) * dt / a)) }
       if (!m.foe) m.speed = Math.min(620, m.speed + 260 * dt); m.p.addScaledVector(forward(m.q), m.speed * dt); fx.glow(m.p, m.foe ? 11 : 8, m.foe ? '#ff4a2a' : '#9adfff', 2); fx.spawn(KIND.smoke, m.p, { size: 3, grow: 3, life: .7, color: m.foe ? '#5a2a20' : '#6a7a86', alpha: .45 }); fx.spawn(KIND.glow, m.p, { size: 5, grow: .2, life: .22, color: m.foe ? '#ff6a2a' : '#7fd0ff' })
       const near = m.foe ? S.p.distanceTo(m.p) < 10 : G.foes.find(f => !f.dead && center(f).distanceTo(m.p) < f.r + 5), wall = !m.foe && !near && m.t > .1 && G.world.ray(m.p, forward(m.q), m.speed * dt + 2) < m.speed * dt
-      if (near || wall || m.t > (m.foe ? 7 : PLAYER.missile.life)) { m.dead = true; m.obj.removeFromParent(); fx.explode(m.p.clone(), m.foe ? 6 : 13, { color: m.foe ? '#ff7a2a' : '#6fb8ff' }); audio.at('boom', m.p, .9, 1.1); if (!m.foe) G.world.near?.filter(a => a.p.distanceTo(m.p) < a.r + 40).forEach(a => G.hurtRock(a, 130)); if (m.foe) { near && G.hurtPlayer(20, m.p) } else G.foes.forEach(f => { const d = center(f).distanceTo(m.p) - f.r; if (!f.dead && d < PLAYER.missile.splash) G.hurtFoe(f, PLAYER.missile.dmg * (f.def.boss ? .6 : 1) * (d < 6 ? 1 : .45), m.p.clone()) }) }
+      if (near || wall || m.t > (m.foe ? 7 : PLAYER.missile.life)) { m.dead = true; m.obj.removeFromParent(); fx.explode(m.p.clone(), m.foe ? 6 : 13, { color: m.foe ? '#ff7a2a' : '#6fb8ff' }); audio.at('boom', m.p, .9, 1.1); if (!m.foe) G.world.near?.filter(a => a.p.distanceTo(m.p) < a.r + 40).forEach(a => G.hurtRock(a, 130)); if (m.foe) { near && G.hurtPlayer(20, m.p) } else G.foes.forEach(f => { const d = center(f).distanceTo(m.p) - f.r; if (!f.dead && d < PLAYER.missile.splash * G.fit.blast) G.hurtFoe(f, PLAYER.missile.dmg * (f.def.boss ? .6 : 1) * (d < 6 ? 1 : .45), m.p.clone()) }) }
     }
     G.missiles = G.missiles.filter(m => !m.dead)
     for (const d of G.drops) { d.t += dt; d.obj.rotation.y += dt * 2; const to = T.subVectors(S.p, d.p), k = to.length(); if (k < 170) d.p.addScaledVector(to.normalize(), (230 - k) * 2.4 * dt + S.speed * dt * .8); fx.glow(d.p, 20 + Math.sin(d.t * 5) * 4, { pickup_hull: '#7dffa0', pickup_missile: '#ffb25c', pickup_emp: '#a98bff' }[d.kind], .9); if (k < 17) { d.dead = true; d.obj.removeFromParent(); G.vit = R.PICKUPS[d.kind](G.vit); audio.play('pickup'); G.banner({ pickup_hull: 'Hull repaired', pickup_missile: 'Six missiles', pickup_emp: 'EMP charge' }[d.kind]) } else if (d.t > 28) { d.dead = true; d.obj.removeFromParent() } }
@@ -196,7 +200,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   // 📷 Cockpit or chase view. In VR the headset owns the camera
   const CHASE = V(0, 6.2, 25)
   const frameCamera = dt => {
-    const c = G.cam, chase = G.view === 'chase' && !G.xr, free = G.view === 'free' && !G.xr; c.shake = Math.max(0, c.shake - dt * 2.1); hud.cockpit.visible = !chase && !free; body.visible = chase || free
+    const c = G.cam, chase = G.view === 'chase' && !G.xr, free = G.view === 'free' && !G.xr; c.shake = Math.max(0, c.shake - dt * 2.1); hud.cockpit.visible = !chase && !free && !G.cine; body.visible = (chase || free) && !G.cine
     const parent = chase ? camera : rig; if (hud.group.parent !== parent) parent.add(hud.group); if (camera.parent !== rig) rig.add(camera)
     if (G.xr || free) return
     c.sx = damp(c.sx, S.ry ?? 0, 4, dt); c.sy = damp(c.sy, S.rp ?? 0, 4, dt); const j = c.shake ** 2, n = s => (Math.sin(G.time * s) + Math.sin(G.time * s * 1.7 + 2)) * .5
@@ -212,7 +216,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   const coach = () => G.mission?.coach ?? (G.card > 0 ? { card: true, title: G.objective, tip: G.tip, part: `Part ${G.stageIdx + (G.tier ? 1 : 0)} of ${TIERS[G.tier].stages.length - (G.tier ? 0 : 1)}` } : null)
 
   // 🧾 What the HUD needs this frame, as plain data
-  const inv = new THREE.Quaternion(), W = V(), eyeW = V(), QW = new THREE.Quaternion()
+  const IDQ = new THREE.Quaternion(), inv = new THREE.Quaternion(), W = V(), eyeW = V(), QW = new THREE.Quaternion()
   // 🗣 The names of the buttons, for whatever the player is holding
   const KEYS = { mouse: { find: 'Press T', boost: 'Hold Shift', emp: 'Press E', fire: 'Hold left click', missile: 'Right click' }, pad: { find: 'Press B', boost: 'Hold left trigger', emp: 'Press Y', fire: 'Hold right trigger', missile: 'Right bumper' }, xr: { find: 'Press B', boost: 'Hold a grip', emp: 'Press A', fire: 'Hold right trigger', missile: 'Left trigger' }, touch: { find: 'Tap Find', boost: 'Hold Boost', emp: 'Tap EMP', fire: 'Hold Fire', missile: 'Tap Missile' } }
   const GOTO = { gates: 'Fly through the blue ring', through: 'Hold boost and fly through the ring', escape: 'Hold boost and follow the tunnel', tunnel: 'Steer through the gaps in the barriers', training: 'Put the sight on the gold marker' }
@@ -220,7 +224,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   const guidance = goals => {
     const type = TIERS[G.tier].stages[G.stageIdx]?.type, keys = KEYS[G.device] ?? KEYS.mouse, look = p => R.bearing(inShip(p.clone().sub(S.p))); if (!G.active || !G.mission) return null
     if (type === 'tunnel') return { text: GOTO.tunnel }
-    const spot = goals.find(g => !g.f); if (spot) return { at: spot.p, gold: true, ...look(spot.p), text: type === 'training' ? '' : R.advice({ bearing: look(spot.p), noun: 'Next ring', goTo: GOTO[type] ?? 'Fly to the gold marker', keys }) }
+    const spot = goals.find(g => !g.f); if (spot) return { at: spot.p, gold: true, ...look(spot.p), text: type === 'training' ? '' : R.advice({ bearing: look(spot.p), noun: G.mission.noun ?? 'Next ring', goTo: G.mission.goTo ?? GOTO[type] ?? 'Fly to the gold marker', keys }) }
     const near = (a, b) => center(a).distanceToSquared(S.p) - center(b).distanceToSquared(S.p), shoot = goals.map(g => g.f).filter(f => f && !f.dead).sort(near), foes = G.foes.filter(f => !f.dead && f.def.speed > 0).sort(near)
     const t = G.target && !G.target.dead && (shoot.includes(G.target) || foes.includes(G.target)) ? G.target : shoot[0] ?? foes[0]
     if (!t) return { text: type === 'waves' ? 'Area clear. More enemies are on the way' : '' }
@@ -229,7 +233,7 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
   // 👁 What the sight is resting on, so it is clear what can be shot
   const lookAt = () => {
     if (!G.active || G.onTarget || !G.world.ray) return ''
-    const d = forward(S.q), len = G.world.ray(S.p, d, 1400), { rock, solid } = G.world.struck ?? {}; if (len < 1399) return rock ? `${rock.r > 30 ? 'Large ' : ''}${G.tier === 1 || G.tier === 2 ? 'rock' : 'debris'}: can be destroyed` : solid ? G.world.name : ''
+    const d = forward(S.q), len = G.world.ray(S.p, d, 1400), { rock, solid } = G.world.struck ?? {}; if (len < 1399) return rock ? `${rock.r > 30 ? 'Large ' : ''}${rock.r > 30 ? G.world.rockName.toLowerCase() : G.world.rockName}: can be destroyed` : solid ? G.world.name : ''
     return G.world.far?.some(o => T.subVectors(o.position, S.p).angleTo(d) < .06) ? 'Enemy cruiser: too far away to hit' : ''
   }
   let seen = '', seenT = 0
@@ -242,11 +246,11 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     const guide = guidance(goals); if (guide?.at) marks.unshift({ dir: rel(guide.at), size: 0, kind: 'box', color: guide.gold ? '#ffd24a' : '#ff5a44', arrow: true, only: true })
     if (S.aim) marks.push({ dir: rel(S.aim.clone().multiplyScalar(600).add(S.p)), size: .01, kind: 'aim', color: '#eafcff' }); if (G.time - seenT > .15 || G.time < seenT) { seenT = G.time; seen = lookAt() }
     G.drops.forEach(d => marks.push({ dir: rel(d.p), size: .02, kind: 'goal', color: '#7dffa0' }))
-    let target = null; if (G.target) { const c = center(G.target), d = c.distanceTo(S.p); target = { name: G.target.def.name, hp: R.clamp(G.target.hp / G.target.max), dist: d, shielded: G.target.shielded, guard: G.target.def.guard ? Math.max(0, G.target.guard) / G.target.def.guard : 0, boss: G.target.def.boss }; if (d < 1400 && G.target.v.lengthSq() > 100) { const r = c.clone().sub(S.p); marks.push({ dir: rel(c.clone().addScaledVector(G.target.v, R.leadTime(r, G.target.v, PLAYER.laser.speed))), size: .012, kind: 'lead', color: '#7fe9ff' }) } }
+    let target = null; if (G.target) { const c = center(G.target), d = c.distanceTo(S.p); target = { model: G.target.def.model, gold: isGoal.has(G.target), q: inv.clone().multiply(G.target.q ?? IDQ), name: G.target.def.name, hp: R.clamp(G.target.hp / G.target.max), dist: d, shielded: G.target.shielded, guard: G.target.def.guard ? Math.max(0, G.target.guard) / G.target.def.guard : 0, boss: G.target.def.boss }; if (d < 1400 && G.target.v.lengthSq() > 100) { const r = c.clone().sub(S.p); marks.push({ dir: rel(c.clone().addScaledVector(G.target.v, R.leadTime(r, G.target.v, PLAYER.laser.speed))), size: .012, kind: 'lead', color: '#7fe9ff' }) } }
     const f = forward(S.q), a = Math.atan2(f.x, -f.z), ca = Math.cos(a), sa = Math.sin(a)
     const flat = p => { const x = p.x - S.p.x, z = p.z - S.p.z; return { x: x * ca + z * sa, z: -x * sa + z * ca, y: p.y - S.p.y } }
     const hullLow = G.vit.hull < 30, inbound = G.missiles.some(k => k.foe && k.p.distanceTo(S.p) < 700)
-    return { guide, seen, hurtT: G.hurtT, hurtHull: G.hurtHull, spots: damage.spots(), inv, pop: G.pop, power: G.power, xr: !!G.xr, chase: hud.group.parent !== rig, vit: G.vit, score: G.score, speed: S.speed, boosting: S.boosting, heading: a * 180 / Math.PI, objective: G.objective ?? '', tip: G.tip, coach: coach(), progress: m?.progress ?? '', stageBar: m?.bar ?? null, stageBarColor: m?.barColor, timer: m?.timer ?? null, clock: G.clock, target, lock: G.lock, onTarget: G.onTarget, jam: !!TIERS[G.tier].jam, marks, warning: G.warn || (inbound ? 'MISSILE INBOUND' : hullLow ? 'HULL CRITICAL' : G.downT > 0 ? 'SHIELDS DOWN' : ''), banner: G.ban, bannerT: G.banT, blips: [...near.map(({ f, c }) => ({ ...flat(c), c: isGoal.has(f) ? '#ffd24a' : '#ff6a4a', big: f.def.big, on: f === G.target })), ...goals.filter(g => !g.f).map(g => ({ ...flat(g.p), c: '#ffd24a', big: true, on: true }))] }
+    return { turn: { x: S.ry ?? 0, y: S.rp ?? 0 }, talk: G.msg.now?.color ?? null, guide, seen, hurtT: G.hurtT, hurtHull: G.hurtHull, spots: damage.spots(), inv, pop: G.pop, power: G.power, xr: !!G.xr, chase: hud.group.parent !== rig, vit: G.vit, score: G.score, speed: S.speed, boosting: S.boosting, heading: a * 180 / Math.PI, objective: G.objective ?? '', tip: G.tip, coach: coach(), progress: m?.progress ?? '', stageBar: m?.bar ?? null, stageBarColor: m?.barColor, timer: m?.timer ?? null, clock: G.clock, target, lock: G.lock, onTarget: G.onTarget, jam: !!TIERS[G.tier].jam, marks, warning: G.warn || (inbound ? 'MISSILE INBOUND' : hullLow ? 'HULL CRITICAL' : G.downT > 0 ? 'SHIELDS DOWN' : ''), banner: G.ban, bannerT: G.banT, blips: [...near.map(({ f, c }) => ({ ...flat(c), c: isGoal.has(f) ? '#ffd24a' : '#ff6a4a', big: f.def.big, on: f === G.target })), ...goals.filter(g => !g.f).map(g => ({ ...flat(g.p), c: '#ffd24a', big: true, on: true }))] }
   }
 
   // ⏱ One simulation step
@@ -264,9 +268,9 @@ export const createGame = ({ stage, assets, fx, audio, hud, on }) => {
     if (!G.world) return
     for (const f of [...G.foes]) if (!f.dead) updateFoe(G, f, dt); G.foes = G.foes.filter(f => !f.dead); moveShots(dt); G.world.update(dt, S.p); G.active && G.world.war?.(dt, G); G.score = R.scoreTick(G.score, dt)
     const heat = R.clamp(.32 + fightHeat() + (G.mission?.boss ? .45 : 0) + (S.boosting ? .15 : 0)); audio.state.intensity = damp(audio.state.intensity, G.active ? heat : .12, .8, dt); if (G.vit.hull < 30 && G.active) audio.play('alarm')
-    if (body.visible) { const bq = S.q.clone().multiply(body.quaternion), back = V(0, 0, 1).applyQuaternion(bq); [-2.5, 2.5].forEach(x => { const p = V(x, 1, 5.3).applyQuaternion(bq).add(S.p), c = S.boosting ? '#ff9a4a' : '#4fb4ff', sick = damage.engine(x); if (sick > .5 && Math.sin(G.time * 31 + x) + Math.sin(G.time * 19) > 1.5 - sick) return; fx.flame(p, back, 4.5 + S.speed * .035 + (S.boosting ? 11 : 0) + Math.sin(G.time * 47 + x) * .4, S.boosting ? 3.3 : 2.5, c, 1.5); fx.glow(p, 2.5, c, .8); if (S.boosting) fx.glow(p, 7, c, .35) }) } wash.intensity = body.visible ? 30 : 0; dust.update(S.p, S.v); stage.shade(body.visible ? 15 : 3.4); damage.update(dt, G.vit.hull, S.v); glass.update(stage.sunSky(), R.clamp((70 - G.vit.hull) / 55), G.hurtT, G.hurtHull); fx.setSun(stage.sunDir() ?? V(0, 1, 0), stage.sun.color, camera.matrixWorldInverse)
+    if (body.visible) { const bq = S.q.clone().multiply(body.quaternion), back = V(0, 0, 1).applyQuaternion(bq); [-2.5, 2.5].forEach(x => { const p = V(x, 1, 5.3).applyQuaternion(bq).add(S.p), c = S.boosting ? '#ff9a4a' : '#4fb4ff', sick = damage.engine(x); if (sick > .5 && Math.sin(G.time * 31 + x) + Math.sin(G.time * 19) > 1.5 - sick) return; fx.flame(p, back, 4.5 + S.speed * .035 + (S.boosting ? 11 : 0) + Math.sin(G.time * 47 + x) * .4, S.boosting ? 3.3 : 2.5, c, 1.5); fx.glow(p, 2.5, c, .8); if (S.boosting) fx.glow(p, 7, c, .35) }) } wash.intensity = body.visible ? 30 : 0; dust.update(S.p, S.v); stage.shade(G.cine ? 70 : body.visible ? 15 : 3.4); damage.update(dt, G.vit.hull, S.v); glass.update(stage.sunSky(), R.clamp((70 - G.vit.hull) / 55), G.hurtT, G.hurtHull); fx.setSun(stage.sunDir() ?? V(0, 1, 0), stage.sun.color, camera.matrixWorldInverse)
     wakes(dt); clouds.update(S.p, dt, stage.sunSky()); camera.getWorldPosition(W); audio.listen(W, forward(S.q), V(0, 1, 0).applyQuaternion(S.q)); fx.drawBolts(G.bolts); fx.update(dt); frameCamera(dt); G.rush = damp(G.rush ?? 0, S.boosting ? 1 : 0, 5, dt); stage.update(S.p, dt, { rush: Math.min(1.3, G.rush + G.cam.shake * .35) })
   }
   const fightHeat = () => Math.min(.6, G.foes.filter(f => !f.def.big && f.kind !== 'mine').length * .09)
-  return Object.freeze({ G, load, loadSet, begin, update, snapshot, coach, clear, die, newRun: d => { G.diff = DIFFICULTY[d]; G.vit = R.newVitals(G.fit); G.score = R.newScore(); G.power = 'even' }, refit: ids => { G.fit = fitOf(ids) }, rearm: () => { G.vit = R.newVitals(G.fit) }, TUNNEL })
+  return Object.freeze({ G, calm, haze: clouds.show, load, loadSet, begin, update, snapshot, coach, clear, die, newRun: d => { G.diff = DIFFICULTY[d]; G.vit = R.newVitals(G.fit); G.score = R.newScore(); G.power = 'even' }, refit: ids => { G.fit = fitOf(ids) }, rearm: () => { G.vit = R.newVitals(G.fit) }, TUNNEL })
 }

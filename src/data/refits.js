@@ -1,6 +1,6 @@
 // 🔧 Ship upgrades. You pick one after each tier, and it stays fitted for the tiers that follow
 const f = Object.freeze
-export const STOCK = f({ laser: 1, rack: 12, plating: 1, wait: 1, tank: 1, emp: 3, pulse: 1, lock: 1, salvage: 1 })
+export const STOCK = f({ laser: 1, rack: 12, plating: 1, wait: 1, tank: 1, emp: 3, pulse: 1, lock: 1, salvage: 1, thrust: 1, blast: 1, rate: 1, regen: 1 })
 export const REFITS = f([
   f({ id: 'laser', label: 'Hot lasers', note: '20% more damage', gives: f({ laser: 1.2 }) }),
   f({ id: 'plating', label: 'Hull plating', note: 'The hull takes 20% less damage', gives: f({ plating: .8 }) }),
@@ -10,6 +10,10 @@ export const REFITS = f([
   f({ id: 'pulse', label: 'Wide pulse', note: 'One more EMP, with a longer reach', gives: f({ emp: 4, pulse: 1.4 }) }),
   f({ id: 'lock', label: 'Quick lock', note: 'Missiles lock on twice as fast', gives: f({ lock: .5 }) }),
   f({ id: 'salvage', label: 'Salvage magnet', note: 'Wrecks leave supplies twice as often', gives: f({ salvage: 2 }) }),
+  f({ id: 'thrust', label: 'Tuned engines', note: 'Fly 12% faster', gives: f({ thrust: 1.12 }) }),
+  f({ id: 'blast', label: 'Heavy warheads', note: 'Missile blasts reach 60% further', gives: f({ blast: 1.6 }) }),
+  f({ id: 'rate', label: 'Quick coils', note: 'Lasers fire 15% faster', gives: f({ rate: .87 }) }),
+  f({ id: 'regen', label: 'Deep shields', note: 'Shields refill 40% faster', gives: f({ regen: 1.4 }) }),
 ])
 // save.refits maps a tier number to the upgrade picked there
 export const fitted = (refits, tier) => Object.entries(refits).filter(([t]) => +t < tier).map(([, id]) => id)
